@@ -13,6 +13,7 @@ import {
 export default function OrderCard({ order, delay }) {
     // 1. Defensive Image Handler
     const getProductImage = (item) => {
+        if (item?.product?.image_url) return item.product.image_url;
         const imagePath = item?.product?.image;
         if (!imagePath) return "https://placehold.co/400x500?text=FLUX+GEAR";
         return imagePath.startsWith("http")

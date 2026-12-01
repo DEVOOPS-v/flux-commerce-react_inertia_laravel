@@ -8,9 +8,9 @@ export default function FavoritesIndex() {
 
     // Safety check for auth, though usually handled by middleware
 
-
     // --- Image Logic Fix ---
     const getProductImage = (product) => {
+        if (product?.image_url) return product.image_url;
         const fallbackImage = "https://placehold.co/800x1000?text=Flux+Apparel";
         if (!product?.image) return fallbackImage;
         return product.image.startsWith("http")

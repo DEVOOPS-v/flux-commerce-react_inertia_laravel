@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Product extends Model
@@ -91,11 +92,20 @@ class Product extends Model
 
     protected function imageUrl(): Attribute
     {
-        return Attribute::get(
-            fn () => $this->image
-                ? (preg_match('#^https?://#i', $this->image) ? $this->image : asset('storage/'.$this->image))
-                : asset('images/product_1.jpg')
-        );
+        return Attribute::get(function () {
+            if (! $this->image) {
+                return asset('images/product_1.jpg');
+            }
+            if (preg_match('#^https?://#i', $this->image)) {
+                return $this->image;
+            }
+            $disk = Storage::disk('public');
+            if (config('filesystems.disks.public.driver') === 's3' && ! config('filesystems.disks.public.url')) {
+                return $disk->temporaryUrl($this->image, now()->addHour());
+            }
+
+            return $disk->url($this->image);
+        });
     }
 
     public function getRouteKeyName()

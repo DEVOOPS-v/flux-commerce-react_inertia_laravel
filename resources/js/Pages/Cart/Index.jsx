@@ -12,10 +12,9 @@ export default function CartIndex() {
     const [busy, setBusy] = useState(false);
     const [couponMessage, setCouponMessage] = useState("");
 
-
-
     // --- Image Logic Fix ---
     const getProductImage = (product) => {
+        if (product?.image_url) return product.image_url;
         const fallbackImage = "https://placehold.co/800x1000?text=Flux+Apparel";
         if (!product?.image) return fallbackImage;
 
@@ -38,7 +37,10 @@ export default function CartIndex() {
     const removeItem = (cartId) => {
         if (busy) return;
         setBusy(true);
-        router.delete(`/cart/${cartId}`, { preserveScroll: true, onFinish: () => setBusy(false) });
+        router.delete(`/cart/${cartId}`, {
+            preserveScroll: true,
+            onFinish: () => setBusy(false),
+        });
     };
 
     const subtotal = parseFloat(total);
@@ -51,7 +53,15 @@ export default function CartIndex() {
 
             <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 mt-6 md:mt-10">
                 <OrderStepper activeStep={1} />
-                {Object.values(errors).map((error, i) => <p role="alert" key={i} className="mb-4 text-sm text-red-500">{error}</p>)}
+                {Object.values(errors).map((error, i) => (
+                    <p
+                        role="alert"
+                        key={i}
+                        className="mb-4 text-sm text-red-500"
+                    >
+                        {error}
+                    </p>
+                ))}
 
                 <div className="flex flex-col mb-16 border-b border-slate-100 pb-12">
                     <span className="text-pink-600 text-[10px] font-black uppercase tracking-[0.6em] mb-4">
@@ -131,7 +141,10 @@ export default function CartIndex() {
                                             <div className="flex items-center border-2 border-slate-900">
                                                 <button
                                                     aria-label="Decrease quantity"
-                                                    disabled={busy || item.quantity <= 1}
+                                                    disabled={
+                                                        busy ||
+                                                        item.quantity <= 1
+                                                    }
                                                     onClick={() =>
                                                         updateQuantity(
                                                             item.id,
@@ -147,7 +160,15 @@ export default function CartIndex() {
                                                 </span>
                                                 <button
                                                     aria-label="Increase quantity"
-                                                    disabled={busy || item.quantity >= Math.min(item.product.stock, 100)}
+                                                    disabled={
+                                                        busy ||
+                                                        item.quantity >=
+                                                            Math.min(
+                                                                item.product
+                                                                    .stock,
+                                                                100,
+                                                            )
+                                                    }
                                                     onClick={() =>
                                                         updateQuantity(
                                                             item.id,
@@ -180,11 +201,26 @@ export default function CartIndex() {
                                     placeholder="COUPON CODE"
                                     className="border border-slate-200 px-6 py-4 text-[10px] font-bold tracking-widest focus:border-slate-950 transition-all outline-none md:w-64"
                                 />
-                                <button type="button" onClick={() => setCouponMessage("Coupon codes are currently unavailable.")} className="px-8 py-4 border-2 border-slate-950 text-[10px] font-black uppercase tracking-widest hover:bg-slate-950 hover:text-white transition-all">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setCouponMessage(
+                                            "Coupon codes are currently unavailable.",
+                                        )
+                                    }
+                                    className="px-8 py-4 border-2 border-slate-950 text-[10px] font-black uppercase tracking-widest hover:bg-slate-950 hover:text-white transition-all"
+                                >
                                     Apply Coupon
                                 </button>
                             </div>
-                            {couponMessage && <p role="status" className="text-sm text-slate-500">{couponMessage}</p>}
+                            {couponMessage && (
+                                <p
+                                    role="status"
+                                    className="text-sm text-slate-500"
+                                >
+                                    {couponMessage}
+                                </p>
+                            )}
                         </div>
 
                         <aside className="lg:col-span-4 lg:sticky lg:top-40 min-w-0">

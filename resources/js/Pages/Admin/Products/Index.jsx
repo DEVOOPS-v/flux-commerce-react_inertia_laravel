@@ -119,7 +119,10 @@ export default function Index({ products }) {
                                             <div className="h-12 w-12 flex-shrink-0 bg-gray-100 rounded-lg overflow-hidden border border-gray-100">
                                                 {product.image ? (
                                                     <img
-                                                        src={`/storage/${product.image}`}
+                                                        src={
+                                                            product.image_url ||
+                                                            `/storage/${product.image}`
+                                                        }
                                                         alt={product.name}
                                                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                                                     />

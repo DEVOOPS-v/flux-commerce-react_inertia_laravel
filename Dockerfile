@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 FROM php:8.3-apache-bookworm AS php-base
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gosu unzip libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
+    gosu unzip ca-certificates libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
     libicu-dev libonig-dev libsqlite3-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" pdo_sqlite mbstring bcmath intl zip gd opcache \
+    && docker-php-ext-install -j"$(nproc)" pdo_sqlite pdo_pgsql mbstring bcmath intl zip gd opcache \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /var/www/html

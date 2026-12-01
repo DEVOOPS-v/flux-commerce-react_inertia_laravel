@@ -84,7 +84,7 @@ class ProductController extends Controller
         // FIX: Handle Image Update carefully
         if ($request->hasFile('image')) {
             // Only delete old image if a NEW one is being uploaded
-            if ($product->image) {
+            if ($product->image && ! preg_match('#^https?://#i', $product->image)) {
                 Storage::disk('public')->delete($product->image);
             }
             $validated['image'] = $request->file('image')->store('products', 'public');

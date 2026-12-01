@@ -17,7 +17,11 @@ import AuthModal from "@/Components/UI/AuthModal";
 import LoadingOverlay from "@/Components/UI/LoadingOverlay";
 
 export default function Show(props) {
-    return <GuestLayout><ProductDetails {...props} /></GuestLayout>;
+    return (
+        <GuestLayout>
+            <ProductDetails {...props} />
+        </GuestLayout>
+    );
 }
 
 function ProductDetails({ product, auth }) {
@@ -26,11 +30,18 @@ function ProductDetails({ product, auth }) {
     const isFavorite = auth_favorites.includes(product.id);
     const [favoritePending, setFavoritePending] = useState(false);
     const toggleFavorite = async () => {
-        if (!auth?.user) { setShowLoginModal(true); return; }
+        if (!auth?.user) {
+            setShowLoginModal(true);
+            return;
+        }
         if (favoritePending) return;
         setFavoritePending(true);
-        try { await (isFavorite ? removeFromFav(product) : addToFav(product)); }
-        catch {} finally { setFavoritePending(false); }
+        try {
+            await (isFavorite ? removeFromFav(product) : addToFav(product));
+        } catch {
+        } finally {
+            setFavoritePending(false);
+        }
     };
     const productSizes = product.sizes || [];
     const [selectedSize, setSelectedSize] = useState(productSizes[0] || "");
@@ -46,16 +57,21 @@ function ProductDetails({ product, auth }) {
 
     const fallbackImage = "https://placehold.co/800x1000?text=Flux+Apparel";
     const isLoggedIn = !!auth?.user;
-    const isInStock = product?.is_available && product?.in_stock && product?.stock > 0;
+    const isInStock =
+        product?.is_available && product?.in_stock && product?.stock > 0;
 
     const getProductImage = () => {
+        if (product?.image_url) return product.image_url;
         if (!product?.image) return fallbackImage;
         if (product.image.startsWith("http")) return product.image;
         return `/storage/${product.image}`;
     };
 
     const handleAddToCart = () => {
-        if (!isLoggedIn) { setShowLoginModal(true); return; }
+        if (!isLoggedIn) {
+            setShowLoginModal(true);
+            return;
+        }
         transform(() => ({ product_id: product.id, quantity }));
         post(route("cart.add"), {
             preserveScroll: true,
@@ -97,15 +113,31 @@ function ProductDetails({ product, auth }) {
 
                 <div className="flex flex-col lg:flex-row gap-16 lg:gap-24">
                     {/* Product Image Section */}
-                    <div className="w-full min-w-0 lg:w-[55%]" data-aos="fade-up">
+                    <div
+                        className="w-full min-w-0 lg:w-[55%]"
+                        data-aos="fade-up"
+                    >
                         <div className="relative aspect-[3/4] overflow-hidden rounded-3xl bg-slate-100 shadow-2xl group">
                             <img
                                 src={getProductImage()}
                                 alt={product?.name}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000"
                             />
-                            <button type="button" onClick={toggleFavorite} disabled={favoritePending} aria-pressed={isFavorite} aria-label={isFavorite ? "Remove from wishlist" : "Add to wishlist"} className="absolute top-6 right-6 p-4 bg-white/80 backdrop-blur-md rounded-full text-slate-900 shadow-sm hover:bg-pink-600 hover:text-white transition-all">
-                                <Heart className={`w-5 h-5 ${isFavorite ? "fill-pink-600 text-pink-600" : ""}`} />
+                            <button
+                                type="button"
+                                onClick={toggleFavorite}
+                                disabled={favoritePending}
+                                aria-pressed={isFavorite}
+                                aria-label={
+                                    isFavorite
+                                        ? "Remove from wishlist"
+                                        : "Add to wishlist"
+                                }
+                                className="absolute top-6 right-6 p-4 bg-white/80 backdrop-blur-md rounded-full text-slate-900 shadow-sm hover:bg-pink-600 hover:text-white transition-all"
+                            >
+                                <Heart
+                                    className={`w-5 h-5 ${isFavorite ? "fill-pink-600 text-pink-600" : ""}`}
+                                />
                             </button>
 
                             {!isInStock && (
@@ -162,7 +194,9 @@ function ProductDetails({ product, auth }) {
                                             <button
                                                 key={size}
                                                 type="button"
-                                                aria-pressed={selectedSize === size}
+                                                aria-pressed={
+                                                    selectedSize === size
+                                                }
                                                 onClick={() =>
                                                     setSelectedSize(size)
                                                 }
@@ -195,7 +229,10 @@ function ProductDetails({ product, auth }) {
                                         }
                                         className="p-4 hover:bg-slate-50 hover:text-pink-600 transition-colors"
                                     >
-                                        <Minus aria-label="Decrease quantity" className="w-3 h-3" />
+                                        <Minus
+                                            aria-label="Decrease quantity"
+                                            className="w-3 h-3"
+                                        />
                                     </button>
                                     <span className="w-12 text-center text-xs font-black">
                                         {quantity}
@@ -203,24 +240,42 @@ function ProductDetails({ product, auth }) {
                                     <button
                                         type="button"
                                         aria-label="Increase quantity"
-                                        disabled={quantity >= Math.min(product.stock, 100) || processing}
+                                        disabled={
+                                            quantity >=
+                                                Math.min(product.stock, 100) ||
+                                            processing
+                                        }
                                         onClick={() =>
                                             setQuantity(
                                                 Math.min(
-                                                    Math.min(product.stock, 100),
+                                                    Math.min(
+                                                        product.stock,
+                                                        100,
+                                                    ),
                                                     quantity + 1,
                                                 ),
                                             )
                                         }
                                         className="p-4 hover:bg-slate-50 hover:text-pink-600 transition-colors"
                                     >
-                                        <Plus aria-label="Increase quantity" className="w-3 h-3" />
+                                        <Plus
+                                            aria-label="Increase quantity"
+                                            className="w-3 h-3"
+                                        />
                                     </button>
                                 </div>
                             </div>
                         </div>
 
-                        {Object.values(errors).map((error, i) => <p key={i} role="alert" className="mb-4 text-sm text-red-500">{error}</p>)}
+                        {Object.values(errors).map((error, i) => (
+                            <p
+                                key={i}
+                                role="alert"
+                                className="mb-4 text-sm text-red-500"
+                            >
+                                {error}
+                            </p>
+                        ))}
                         <div className="flex flex-col gap-4 mb-12">
                             <button
                                 onClick={handleAddToCart}

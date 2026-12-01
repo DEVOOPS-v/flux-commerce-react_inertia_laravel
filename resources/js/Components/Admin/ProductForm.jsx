@@ -18,7 +18,8 @@ export default function ProductForm({ product = null, categories = [] }) {
     const availableSizes = ["S", "M", "L", "XL", "XXL"];
 
     const [preview, setPreview] = useState(
-        product?.image ? `/storage/${product.image}` : null,
+        product?.image_url ||
+            (product?.image ? `/storage/${product.image}` : null),
     );
 
     const { data, setData, post, processing, errors } = useForm({

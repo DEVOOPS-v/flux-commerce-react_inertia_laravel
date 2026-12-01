@@ -118,6 +118,7 @@ class ShopController extends Controller
                         'slug' => $product->slug,
                         'price' => $product->price,
                         'image' => $product->image,
+                        'image_url' => $product->image_url,
                     ],
                 ];
             });

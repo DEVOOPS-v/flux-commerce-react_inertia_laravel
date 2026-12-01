@@ -12,6 +12,7 @@ const ProductCard = ({ product, auth, delay }) => {
 
     // Logic to determine the correct image source (Prefixing /storage/)
     const getProductImage = () => {
+        if (product?.image_url) return product.image_url;
         if (!product?.image) return fallbackImage;
 
         // If the image is a full URL (e.g., from a seeder), use it directly
@@ -71,21 +72,34 @@ const ProductCard = ({ product, auth, delay }) => {
             }
         } catch (error) {
             setIsFav(!newFavState);
-        } finally { setFavPending(false); }
+        } finally {
+            setFavPending(false);
+        }
     };
 
     const handleAddToCart = async () => {
         if (pending || !available) return;
         setPending(true);
         setCartPop(true);
-        try { await addToCart(product, 1); } catch {} finally { setCartPop(false); setPending(false); }
+        try {
+            await addToCart(product, 1);
+        } catch {
+        } finally {
+            setCartPop(false);
+            setPending(false);
+        }
     };
 
     const handleBuyNow = async () => {
         if (!auth?.user || pending || !available) return;
         setPending(true);
-        try { await addToCart(product, 1); router.visit(route('cart.index')); }
-        catch {} finally { setPending(false); }
+        try {
+            await addToCart(product, 1);
+            router.visit(route("cart.index"));
+        } catch {
+        } finally {
+            setPending(false);
+        }
     };
 
     return (
@@ -107,7 +121,9 @@ const ProductCard = ({ product, auth, delay }) => {
                 <div className="absolute top-4 right-4 flex flex-col gap-2">
                     <button
                         onClick={handleToggleFav}
-                        aria-label={isFav ? "Remove from wishlist" : "Add to wishlist"}
+                        aria-label={
+                            isFav ? "Remove from wishlist" : "Add to wishlist"
+                        }
                         aria-pressed={isFav}
                         disabled={favPending}
                         className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm hover:shadow-pink-200 transition-all duration-300
@@ -138,7 +154,12 @@ const ProductCard = ({ product, auth, delay }) => {
                     className={`touch-cart-action absolute bottom-0 left-0 w-full bg-slate-950 text-white font-black py-4 translate-y-full group-hover:translate-y-0 group-focus-within:translate-y-0 transition-transform duration-300 text-xs tracking-widest flex items-center justify-center gap-2 hover:bg-pink-600 hover:scale-105
                     ${cartPop ? "scale-110" : ""}`}
                 >
-                    <Plus className="w-3 h-3" /> {pending ? "ADDING..." : available ? "ADD TO CART" : "UNAVAILABLE"}
+                    <Plus className="w-3 h-3" />{" "}
+                    {pending
+                        ? "ADDING..."
+                        : available
+                          ? "ADD TO CART"
+                          : "UNAVAILABLE"}
                 </button>
             </div>
 
@@ -166,7 +187,11 @@ const ProductCard = ({ product, auth, delay }) => {
                     disabled={pending || !available}
                     className="w-full bg-pink-600 text-white font-black py-3 rounded-xl transition-all duration-300 text-xs tracking-widest flex items-center justify-center gap-2 hover:bg-pink-700 hover:shadow-lg active:scale-95"
                 >
-                    {pending ? "ADDING..." : available ? "BUY NOW" : "UNAVAILABLE"}
+                    {pending
+                        ? "ADDING..."
+                        : available
+                          ? "BUY NOW"
+                          : "UNAVAILABLE"}
                 </button>
             )}
         </div>

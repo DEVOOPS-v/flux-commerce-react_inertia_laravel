@@ -3,7 +3,6 @@ import { Head, Link, usePage } from "@inertiajs/react";
 import GuestLayout from "@/Layouts/GuestLayout";
 import HeroSection from "@/Components/Landing/HeroSection";
 import AuthModal from "@/Components/UI/AuthModal";
-import WelcomeUserModal from "@/Components/UI/WelcomeUserModal"; // Added Import
 import ProductCard from "@/Components/UI/ProductCard";
 import AOS from "aos";
 import "aos/dist/aos.css";
@@ -19,19 +18,15 @@ const Welcome = () => {
     // Access auth and flash from our middleware
     const { auth, flash } = usePage().props;
     const [showLoginModal, setShowLoginModal] = useState(false);
-    const [showWelcomeModal, setShowWelcomeModal] = useState(false); // Added State
 
     // Logic: Check if user has specific Spatie roles
-    const isMember = auth.user?.roles.includes("user");
-    const isAdmin = auth.user?.roles.includes("admin");
+    const isMember = auth.user?.roles?.includes("user");
+    const isAdmin = auth.user?.roles?.includes("admin");
 
     useEffect(() => {
         // Trigger the Welcome Modal if the flash message 'new_user' exists
-        if (flash?.new_user) {
-            setShowWelcomeModal(true);
-        }
 
-        AOS.init({ duration: 1000, once: true, easing: "ease-out-cubic" });
+        AOS.init({ disable: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches, duration: 1000, once: true, easing: "ease-out-cubic" });
     }, [flash]); // Added flash to dependency array
 
     const handleBuyAction = (e) => {
@@ -177,11 +172,6 @@ const Welcome = () => {
                 />
 
                 {/* Added WelcomeUserModal */}
-                <WelcomeUserModal
-                    isOpen={showWelcomeModal}
-                    onClose={() => setShowWelcomeModal(false)}
-                    userName={auth.user?.name}
-                />
 
                 {/* --- PROMISE SECTION --- */}
                 <section className="py-20 border-y border-gray-100 bg-white">

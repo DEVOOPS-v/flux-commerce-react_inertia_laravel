@@ -3,13 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Product;
 use App\Models\Category;
+use App\Models\Product;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
 
 class ProductController extends Controller
 {
@@ -32,15 +31,15 @@ class ProductController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name'         => 'required|string|max:255',
-            'category_id'  => 'required|exists:categories,id',
-            'description'  => 'required|string',
-            'price'        => 'required|numeric|min:0',
-            'stock'        => 'required|integer|min:0',
+            'name' => 'required|string|max:255',
+            'category_id' => 'required|exists:categories,id',
+            'description' => 'required|string',
+            'price' => 'required|numeric|min:0',
+            'stock' => 'required|integer|min:0',
             'is_available' => 'boolean',
-            'is_featured'  => 'boolean',
-            'image'        => 'nullable|image|max:2048',
-            'sizes'        => 'nullable|array',
+            'is_featured' => 'boolean',
+            'image' => 'nullable|image|max:2048',
+            'sizes' => 'nullable|array',
         ]);
 
         if ($request->hasFile('image')) {
@@ -56,14 +55,14 @@ class ProductController extends Controller
         return redirect()->route('admin.products.index')
             ->with([
                 'success' => 'Product created successfully!',
-                'flash_id' => uniqid()
+                'flash_id' => uniqid(),
             ]);
     }
 
     public function edit(Product $product)
     {
         return Inertia::render('Admin/Products/Edit', [
-            'product'    => $product,
+            'product' => $product,
             'categories' => Category::all(['id', 'name']),
         ]);
     }
@@ -71,15 +70,15 @@ class ProductController extends Controller
     public function update(Request $request, Product $product)
     {
         $validated = $request->validate([
-            'name'         => 'required|string|max:255',
-            'category_id'  => 'required|exists:categories,id',
-            'description'  => 'nullable|string',
-            'price'        => 'required|numeric|min:0',
-            'stock'        => 'required|integer|min:0',
+            'name' => 'required|string|max:255',
+            'category_id' => 'required|exists:categories,id',
+            'description' => 'nullable|string',
+            'price' => 'required|numeric|min:0',
+            'stock' => 'required|integer|min:0',
             'is_available' => 'boolean',
-            'is_featured'  => 'boolean',
-            'image'        => 'nullable|image|max:2048',
-            'sizes'        => 'nullable|array',
+            'is_featured' => 'boolean',
+            'image' => 'nullable|image|max:2048',
+            'sizes' => 'nullable|array',
         ]);
 
         // FIX: Handle Image Update carefully
@@ -90,7 +89,7 @@ class ProductController extends Controller
             }
             $validated['image'] = $request->file('image')->store('products', 'public');
         } else {
-            // CRITICAL: If no new image is uploaded, remove 'image' from $validated 
+            // CRITICAL: If no new image is uploaded, remove 'image' from $validated
             // so it doesn't overwrite the existing path with NULL
             unset($validated['image']);
         }
@@ -103,54 +102,42 @@ class ProductController extends Controller
         return redirect()->route('admin.products.index')
             ->with([
                 'success' => 'Product updated successfully.',
-                'flash_id' => uniqid()
+                'flash_id' => uniqid(),
             ]);
     }
 
     public function destroy(Product $product)
     {
-        try {
-            DB::beginTransaction();
+        $deleted = DB::transaction(function () use ($product) {
+            $product = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
+            if ($product->orderItems()->exists()) {
+                $product->update(['is_available' => false]);
 
-            if ($product->image) {
-                Storage::disk('public')->delete($product->image);
+                return false;
             }
-
-            // Clear relationships to prevent foreign key errors
-            DB::table('carts')->where('product_id', $product->id)->delete();
-
-            if (Schema::hasTable('order_items')) {
-                DB::table('order_items')->where('product_id', $product->id)->delete();
-            }
-
-            if (Schema::hasTable('favorites')) {
-                DB::table('favorites')->where('product_id', $product->id)->delete();
-            }
-
             $product->delete();
 
-            DB::commit();
+            return true;
+        });
 
-            return redirect()->route('admin.products.index')
-                ->with([
-                    'success' => 'Product purged successfully.',
-                    'flash_id' => uniqid()
-                ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return back()->with('error', 'Purge failed: ' . $e->getMessage());
+        if ($deleted && $product->image && ! preg_match('#^https?://#i', $product->image)) {
+            Storage::disk('public')->delete($product->image);
         }
+
+        return redirect()->route('admin.products.index')->with('success', $deleted
+            ? 'Product deleted successfully.'
+            : 'Product marked unavailable to preserve order history.');
     }
 
     public function toggleAvailability(Product $product)
     {
         $product->update([
-            'is_available' => !$product->is_available
+            'is_available' => ! $product->is_available,
         ]);
 
         return back()->with([
             'success' => 'Status updated!',
-            'flash_id' => uniqid()
+            'flash_id' => uniqid(),
         ]);
     }
 }

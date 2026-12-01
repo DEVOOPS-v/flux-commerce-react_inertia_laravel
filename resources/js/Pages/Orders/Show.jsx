@@ -11,7 +11,7 @@ export default function Show({ order }) {
         <GuestLayout>
             <Head title={`Order #${order.order_number} | FLUX`} />
 
-            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-32 mt-10">
+            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 mt-6 md:mt-10">
                 {/* Back button */}
                 <div className="mb-8">
                     <Link

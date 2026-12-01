@@ -2,12 +2,12 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class Product extends Model
@@ -25,7 +25,7 @@ class Product extends Model
         'image',
         'sizes',
         'is_available',
-        'is_featured'
+        'is_featured',
     ];
 
     protected $casts = [
@@ -64,8 +64,10 @@ class Product extends Model
     public function scopeFilter(Builder $query, array $filters): Builder
     {
         return $query->when($filters['search'] ?? null, function ($q, $search) {
-            $q->where('name', 'like', "%{$search}%")
-                ->orWhere('description', 'like', "%{$search}%");
+            $q->where(function ($searchQuery) use ($search) {
+                $searchQuery->where('name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%");
+            });
         })->when($filters['category_id'] ?? null, function ($q, $catId) {
             $q->where('category_id', $catId);
         })->when($filters['size'] ?? null, function ($q, $size) {
@@ -78,10 +80,10 @@ class Product extends Model
     public function scopeSort(Builder $query, ?string $sort): Builder
     {
         return match ($sort) {
-            'price_asc'  => $query->orderBy('price', 'asc'),
+            'price_asc' => $query->orderBy('price', 'asc'),
             'price_desc' => $query->orderBy('price', 'desc'),
-            'oldest'     => $query->orderBy('created_at', 'asc'),
-            default      => $query->latest(),
+            'oldest' => $query->orderBy('created_at', 'asc'),
+            default => $query->latest(),
         };
     }
 
@@ -90,9 +92,9 @@ class Product extends Model
     protected function imageUrl(): Attribute
     {
         return Attribute::get(
-            fn() => $this->image
-                ? asset('storage/' . $this->image)
-                : asset('images/placeholder-product.png')
+            fn () => $this->image
+                ? (preg_match('#^https?://#i', $this->image) ? $this->image : asset('storage/'.$this->image))
+                : asset('images/product_1.jpg')
         );
     }
 

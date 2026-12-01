@@ -3,18 +3,24 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\LocalRedirect;
 use App\Models\User;
+use App\Support\RolePermissions;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Inertia\Inertia;
 use Inertia\Response;
+use Spatie\Permission\Models\Role;
 
 class RegisteredUserController extends Controller
 {
+    use LocalRedirect;
+
     /**
      * Display the registration view.
      */
@@ -30,29 +36,33 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $request->validate([
+        if (is_string($email = $request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($email))]);
+        }
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|string|lowercase|email|max:255|unique:' . User::class,
+            'email' => 'bail|required|string|lowercase|email|max:255|unique:'.User::class,
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-        ]);
+        $user = DB::transaction(function () use ($validated) {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => Hash::make($validated['password']),
+            ]);
+            $user->assignRole(Role::findOrCreate(RolePermissions::CUSTOMER, 'web'));
 
-        // ADDED: Assigns the Spatie 'user' role so the Welcome page recognizes them as a Member
-        $user->assignRole('user');
+            return $user;
+        });
 
         event(new Registered($user));
 
         Auth::login($user);
+        $request->session()->regenerate();
 
-        // ADDED: Captures the 'redirect' parameter sent from the Register.jsx form
-        $redirectTo = $request->input('redirect', '/');
+        $redirectTo = $this->localRedirect($request->input('redirect'), route('dashboard', absolute: false));
 
-        // ADDED: Forces the redirect to our path and flashes 'new_user' to trigger the WelcomeUserModal
         return redirect()->to($redirectTo)->with('new_user', true);
     }
 }

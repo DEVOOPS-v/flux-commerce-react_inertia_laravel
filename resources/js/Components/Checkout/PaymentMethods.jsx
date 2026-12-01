@@ -10,7 +10,7 @@ export default function PaymentMethods({ data, setData }) {
             icon: <Banknote size={20} />,
         },
         {
-            id: "bank",
+            id: "bank_transfer",
             title: "Bank Transfer",
             description: "Manual verification",
             icon: <CreditCard size={20} />,
@@ -31,6 +31,7 @@ export default function PaymentMethods({ data, setData }) {
                     <button
                         key={method.id}
                         type="button"
+                        aria-pressed={data.payment_method === method.id}
                         onClick={() => setData("payment_method", method.id)}
                         className={`group relative p-8 border-2 text-left transition-all duration-500 ${
                             data.payment_method === method.id

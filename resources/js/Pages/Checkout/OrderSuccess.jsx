@@ -31,6 +31,7 @@ export default function OrderSuccess() {
     const handlePrintReceipt = () => {
         const printContent = receiptRef.current.cloneNode(true);
         const printWindow = window.open("", "_blank");
+        if (!printWindow) { window.print(); return; }
         printWindow.document.write(`
             <html>
                 <head>
@@ -62,7 +63,7 @@ export default function OrderSuccess() {
         <GuestLayout>
             <Head title="Order Confirmed | FLUX" />
 
-            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-32 mt-10">
+            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 mt-6 md:mt-10">
                 <OrderStepper activeStep={3} />
 
                 <div className="flex flex-col items-center text-center mb-16">

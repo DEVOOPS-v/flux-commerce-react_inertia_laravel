@@ -1,20 +1,16 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminOrderController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\CartController;
+use App\Http\Controllers\OrderController as UserOrderController;
+use App\Http\Controllers\ProfileController;
+// ✅ Alias to avoid conflict
+use App\Http\Controllers\ShopController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
-
-// Controllers
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\ShopController;
-use App\Http\Controllers\CartController;
-
-// ✅ Alias to avoid conflict
-use App\Http\Controllers\OrderController as UserOrderController;
-use App\Http\Controllers\Admin\AdminOrderController as AdminOrderController;
-
-use App\Http\Controllers\Admin\DashboardController;
-use App\Http\Controllers\Admin\ProductController;
 
 /*
 |--------------------------------------------------------------------------
@@ -35,46 +31,32 @@ Route::get('/about', function () {
     return Inertia::render('About');
 })->name('about');
 
-/*
-|--------------------------------------------------------------------------
-| Admin Routes
-|--------------------------------------------------------------------------
-*/
-// ... (keep your existing routes)
-
-/*
-|--------------------------------------------------------------------------
-| Admin Routes
-|--------------------------------------------------------------------------
-*/
-/*
-|--------------------------------------------------------------------------
-| Admin Routes
-|--------------------------------------------------------------------------
-*/
-
 Route::prefix('admin')
     ->name('admin.')
-    ->middleware(['auth', 'role:admin'])
+    ->middleware(['auth', 'verified', 'role:admin'])
     ->group(function () {
-        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('can:view dashboard')->name('dashboard');
 
         // 1. CUSTOM ROUTES (Use slug)
         Route::patch('/products/{product:slug}/toggle-availability', [ProductController::class, 'toggleAvailability'])
-            ->name('products.toggle-availability');
+            ->middleware('can:edit products')->name('products.toggle-availability');
 
         Route::put('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])
-            ->name('orders.update-status');
+            ->middleware('can:manage orders')->name('orders.update-status');
 
         // 2. RESOURCE ROUTES
         // CHANGED: Use 'product:slug' so Edit and Delete work with the slug we send from React
-        Route::resource('products', ProductController::class)->parameters([
-            'products' => 'product:slug'
-        ]);
+        Route::resource('products', ProductController::class)->except('show')
+            ->middlewareFor('index', 'can:view products')
+            ->middlewareFor(['create', 'store'], 'can:create products')
+            ->middlewareFor(['edit', 'update'], 'can:edit products')
+            ->middlewareFor('destroy', 'can:delete products')
+            ->parameters([
+                'products' => 'product:slug',
+            ]);
 
-        Route::resource('orders', AdminOrderController::class);
+        Route::resource('orders', AdminOrderController::class)->only(['index', 'show'])->middleware('can:manage orders');
     });
-
 
 /*
 |--------------------------------------------------------------------------
@@ -97,6 +79,9 @@ Route::get('/shop/{product}', [ShopController::class, 'show'])
 */
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/dashboard', fn (\Illuminate\Http\Request $request) => $request->user()->isAdmin()
+        ? redirect()->route('admin.dashboard')
+        : Inertia::render('Dashboard'))->name('dashboard');
 
     /*
     | Favorites + Cart Sync
@@ -138,7 +123,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::middleware('auth')->get(
+Route::middleware(['auth', 'verified'])->get(
     '/api/user/recent-orders',
     [UserOrderController::class, 'recent']
 )->name('orders.recent');
@@ -161,4 +146,4 @@ Route::middleware('auth')->group(function () {
 |--------------------------------------------------------------------------
 */
 
-require __DIR__ . '/auth.php';
+require __DIR__.'/auth.php';

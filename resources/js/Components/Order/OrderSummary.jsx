@@ -2,7 +2,7 @@ import React from "react";
 
 export default function OrderSummary({ order }) {
     return (
-        <div className="bg-slate-950 p-8 text-white sticky top-32">
+        <div className="bg-slate-950 p-8 text-white lg:sticky lg:top-40 break-words">
             <h3 className="text-[12px] font-black uppercase tracking-[0.4em] mb-10 opacity-50 border-b border-white/10 pb-4">
                 Order Summary
             </h3>
@@ -10,11 +10,11 @@ export default function OrderSummary({ order }) {
             <div className="space-y-6 mb-10">
                 <div className="flex justify-between text-[11px] uppercase font-bold tracking-widest opacity-60">
                     <span>Subtotal</span>
-                    <span>₱{order.subtotal.toLocaleString()}</span>
+                    <span>₱{Number(order.subtotal).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between text-[11px] uppercase font-bold tracking-widest opacity-60">
                     <span>Shipping Fee</span>
-                    <span>₱{order.shipping_fee.toLocaleString()}</span>
+                    <span>₱{Number(order.shipping_fee).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
                 <div className="pt-6 border-t border-white/10">
                     <div className="flex justify-between items-end">
@@ -22,7 +22,7 @@ export default function OrderSummary({ order }) {
                             Total
                         </span>
                         <span className="text-3xl font-black tracking-tighter">
-                            ₱{order.total.toLocaleString()}
+                            ₱{Number(order.total).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                     </div>
                 </div>

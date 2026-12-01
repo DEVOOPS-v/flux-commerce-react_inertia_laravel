@@ -10,8 +10,8 @@ export default function OrderItem({ item }) {
                     className="w-full h-full object-cover"
                 />
             </div>
-            <div className="flex-1">
-                <div className="flex justify-between">
+            <div className="flex-1 min-w-0 break-words">
+                <div className="flex flex-wrap gap-3 justify-between">
                     <h3 className="font-black uppercase tracking-tight">
                         {item.product.name}
                     </h3>
@@ -20,7 +20,7 @@ export default function OrderItem({ item }) {
                     </p>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                    Qty: {item.quantity} × ₱{item.price.toLocaleString()}
+                    Qty: {item.quantity} × ₱{Number(item.price).toLocaleString()}
                 </p>
             </div>
         </div>

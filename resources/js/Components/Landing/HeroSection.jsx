@@ -46,14 +46,14 @@ const HeroSection = ({ onBuyAction }) => {
                         <p className="text-pink-600 font-bold tracking-[0.3em] uppercase text-xs mb-6" data-aos="fade-up" data-aos-delay="500">
                             {isMember ? `Welcome Back, ${auth.user.name.split(' ')[0]}` : "New Season Arrival"}
                         </p>
-                        <h1 className="main-heading w-full text-6xl sm:text-7xl lg:text-8xl xl:text-[7.5rem] font-black text-slate-900 leading-[0.9] tracking-tighter mb-8" data-aos="fade-up" data-aos-delay="600">
+                        <h1 className="main-heading w-full text-5xl sm:text-7xl md:text-5xl lg:text-8xl xl:text-[7.5rem] font-black text-slate-900 leading-[0.9] tracking-tighter mb-8" data-aos="fade-up" data-aos-delay="600">
                             BUILT FOR<br />
                             <span className="text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-[#ED1D6C]">
                                 {words[headerIndex]}
                             </span>
                         </h1>
                         <p className="description-text text-base md:text-lg text-slate-500 leading-relaxed max-w-lg mx-auto md:mx-0 mb-10" data-aos="fade-up" data-aos-delay="800">
-                            {isMember 
+                            {isMember
                                 ? "Your exclusive member access is active. Explore the latest drops designed with aesthetic precision and premium comfort."
                                 : "Experience premium comfort and unmatched style. Our collection is designed for those who move with purpose and aesthetic precision."
                             }
@@ -78,7 +78,7 @@ const HeroSection = ({ onBuyAction }) => {
                             <Link onClick={onBuyAction} href="/shop" className="bg-[#ED1D6C] text-white rounded-full px-10 py-4 text-sm font-black uppercase tracking-widest transition duration-300 hover:bg-slate-950 flex items-center gap-3 shadow-xl shadow-pink-200">
                                 {isMember ? "Enter Shop" : "Shop Now"} <ShoppingBag className="w-4 h-4" />
                             </Link>
-                            <Link href="/categories" className="bg-white text-slate-900 border-2 border-slate-100 rounded-full px-10 py-4 text-sm font-black uppercase tracking-widest transition duration-300 hover:border-pink-600 hover:text-pink-600">
+                            <Link href={route("shop.index")} className="bg-white text-slate-900 border-2 border-slate-100 rounded-full px-10 py-4 text-sm font-black uppercase tracking-widest transition duration-300 hover:border-pink-600 hover:text-pink-600">
                                 Categories
                             </Link>
                         </div>

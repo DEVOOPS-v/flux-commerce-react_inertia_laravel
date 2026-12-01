@@ -78,8 +78,8 @@ export default function Show({ order }) {
                         </span>
                     </div>
 
-                    <div className="p-8">
-                        <table className="w-full text-left border-collapse">
+                    <div className="p-4 sm:p-8 overflow-x-auto">
+                        <table className="w-full min-w-[480px] text-left border-collapse">
                             <thead>
                                 <tr className="border-b border-gray-50">
                                     <th className="pb-4 text-[10px] font-black uppercase tracking-widest text-gray-400">

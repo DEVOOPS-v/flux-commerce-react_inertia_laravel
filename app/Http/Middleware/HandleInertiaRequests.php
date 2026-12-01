@@ -65,6 +65,10 @@ class HandleInertiaRequests extends Middleware
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
+                    'email_verified_at' => $user->email_verified_at,
+                    'is_admin' => $user->isAdmin(),
+                    'can' => collect(\App\Support\RolePermissions::ADMIN_PERMISSIONS)
+                        ->mapWithKeys(fn ($permission) => [$permission => $user->isAdmin() && $user->can($permission)]),
                     'roles' => $user->getRoleNames(),
                     'permissions' => $user->getAllPermissions()->pluck('name'),
                 ] : null,
@@ -74,16 +78,16 @@ class HandleInertiaRequests extends Middleware
 
             // CRITICAL: Updated Flash Object for FLUX Pink Notifications
             'flash' => [
-                'success' => fn() => $request->session()->get('success'),
-                'error'   => fn() => $request->session()->get('error'),
-                'message' => fn() => $request->session()->get('message'),
-                'new_user' => fn() => $request->session()->get('new_user'),
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+                'message' => fn () => $request->session()->get('message'),
+                'new_user' => fn () => $request->session()->get('new_user'),
 
                 /**
                  * The flash_id is the "Heartbeat" for your React frontend.
                  * It forces the useEffect to re-run even if the success string is the same.
                  */
-                'flash_id' => fn() => $request->session()->get('flash_id'),
+                'flash_id' => fn () => $request->session()->get('flash_id'),
             ],
         ];
     }

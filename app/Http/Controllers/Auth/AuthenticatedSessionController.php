@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\LocalRedirect;
 use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,8 @@ use Inertia\Response;
 
 class AuthenticatedSessionController extends Controller
 {
+    use LocalRedirect;
+
     /**
      * Display the login view.
      */
@@ -36,17 +39,17 @@ class AuthenticatedSessionController extends Controller
         $user->load('roles'); // ensures the roles relationship is loaded
 
         // 1. Admin users always go to the admin dashboard
-        if ($user->hasRole('admin') || $user->is_admin) {
+        if ($user->isAdmin()) {
             return redirect()->route('admin.dashboard');
         }
 
         // 2. Non‑admin: if a custom redirect was provided, use it
         if ($request->has('redirect') && $request->filled('redirect')) {
-            return redirect($request->input('redirect'));
+            return redirect($this->localRedirect($request->input('redirect'), route('dashboard', absolute: false)));
         }
 
         // 3. Fallback for regular users
-        return redirect()->intended('/');
+        return redirect()->intended(route('dashboard', absolute: false));
     }
 
     /**

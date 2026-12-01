@@ -17,6 +17,7 @@ export default function CheckoutIndex() {
         city: "",
         postal_code: "",
         payment_method: "cod",
+        shipping: shippingCost,
     });
 
     const handleSubmit = (e) => {
@@ -27,17 +28,17 @@ export default function CheckoutIndex() {
 
     return (
         <GuestLayout auth={auth}>
-            <Head title="Checkout | FLUX" />W
+            <Head title="Checkout | FLUX" />
 
-            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-32 mt-10">
-                
+            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 mt-6 md:mt-10">
+
                 {/* Progress Stepper */}
                 <div data-aos="fade-down">
                     <OrderStepper activeStep={2} />
                 </div>
 
                 {/* Header Section */}
-                <header 
+                <header
                     className="flex flex-col mb-16 border-b border-slate-100 pb-12"
                     data-aos="fade-up"
                 >
@@ -53,29 +54,29 @@ export default function CheckoutIndex() {
                 </header>
 
                 <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-16 items-start">
-                    
+
                     {/* Left Side: Forms */}
                     <div className="lg:col-span-8 space-y-24" data-aos="fade-right" data-aos-delay="100">
-                        
+
                         <section>
-                            <ShippingForm 
-                                data={data} 
-                                setData={setData} 
-                                errors={errors} 
+                            <ShippingForm
+                                data={data}
+                                setData={setData}
+                                errors={errors}
                             />
                         </section>
 
                         <section>
-                            <PaymentMethods 
-                                data={data} 
-                                setData={setData} 
+                            <PaymentMethods
+                                data={data}
+                                setData={setData}
                             />
                         </section>
 
                     </div>
 
                     {/* Right Side: Sticky Order Summary */}
-                    <aside className="lg:col-span-4 lg:sticky lg:top-32" data-aos="fade-left" data-aos-delay="200">
+                    <aside className="lg:col-span-4 lg:sticky lg:top-40 min-w-0" data-aos="fade-left" data-aos-delay="200">
                         <div className="bg-slate-950 p-10 text-white shadow-2xl relative overflow-hidden">
                             {/* Decorative Background Element */}
                             <div className="absolute top-0 right-0 w-32 h-32 bg-pink-600/10 rounded-full -mr-16 -mt-16 blur-3xl" />
@@ -83,7 +84,7 @@ export default function CheckoutIndex() {
                             <h3 className="text-[12px] font-black uppercase tracking-[0.4em] mb-10 opacity-50 border-b border-white/10 pb-4">
                                 Order Summary
                             </h3>
-                            
+
                             {/* Product Mini-List with Custom Scrollbar */}
                             <div className="space-y-6 mb-10 max-h-64 overflow-y-auto pr-4 scrollbar-thin scrollbar-thumb-white/20">
                                 {cart.map((item) => (
@@ -118,11 +119,14 @@ export default function CheckoutIndex() {
                             {/* Grand Total */}
                             <div className="flex justify-between items-end mb-10 pt-6 border-t-2 border-white">
                                 <span className="text-[10px] font-black uppercase tracking-widest">Grand Total</span>
-                                <span className="text-5xl font-black tracking-tighter">
+                                <span className="text-3xl sm:text-5xl lg:text-3xl xl:text-5xl font-black tracking-tighter break-words">
                                     ₱{grandTotal.toLocaleString()}
                                 </span>
                             </div>
 
+                            {errors.error && <p role="alert" className="mb-4 text-sm text-red-300">{errors.error}</p>}
+                            {errors.payment_method && <p role="alert" className="mb-4 text-sm text-red-300">{errors.payment_method}</p>}
+                            {errors.shipping && <p role="alert" className="mb-4 text-sm text-red-300">{errors.shipping}</p>}
                             {/* Action Button */}
                             <button
                                 type="submit"

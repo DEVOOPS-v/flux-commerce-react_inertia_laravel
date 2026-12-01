@@ -57,3 +57,16 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+
+### Administrator access
+
+Run `php artisan migrate` to install the role permissions and preserve existing
+administrators that used the legacy `is_admin` flag. Spatie roles are now the
+source of truth; admin routes also require verified email and action permissions.
+Seeders no longer create accounts or reset passwords.
+
+Register and verify an account, then grant access explicitly from the application
+server: `php artisan app:grant-admin you@example.com`. This command does not
+change the account password or bypass email verification. Configure the mail
+transport before enabling registration in production.

@@ -10,7 +10,7 @@ export default function Index({ orders, auth }) {
         <GuestLayout auth={auth}>
             <Head title="My Orders | FLUX" />
 
-            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-32 mt-10">
+            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 mt-6 md:mt-10">
                 {/* Header Section */}
                 <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 border-b border-slate-100 pb-12 gap-8">
                     <div>

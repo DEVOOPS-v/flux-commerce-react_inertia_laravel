@@ -5,15 +5,14 @@ import { Trash2, Plus, Minus, ArrowRight } from "lucide-react";
 import OrderStepper from "@/Components/UI/OrderStepper";
 
 export default function CartIndex() {
-    const { auth, cart, total } = usePage().props;
+    const { auth, cart, total, errors = {} } = usePage().props;
 
     const [shippingCost, setShippingCost] = useState(0);
     const [coupon, setCoupon] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [couponMessage, setCouponMessage] = useState("");
 
-    if (!auth.user) {
-        router.visit("/login");
-        return null;
-    }
+
 
     // --- Image Logic Fix ---
     const getProductImage = (product) => {
@@ -27,16 +26,19 @@ export default function CartIndex() {
     };
 
     const updateQuantity = (cartId, newQty) => {
-        if (newQty < 1) return;
+        if (busy || newQty < 1 || newQty > 100) return;
+        setBusy(true);
         router.patch(
             `/cart/${cartId}`,
             { quantity: newQty },
-            { preserveScroll: true },
+            { preserveScroll: true, onFinish: () => setBusy(false) },
         );
     };
 
     const removeItem = (cartId) => {
-        router.delete(`/cart/${cartId}`, { preserveScroll: true });
+        if (busy) return;
+        setBusy(true);
+        router.delete(`/cart/${cartId}`, { preserveScroll: true, onFinish: () => setBusy(false) });
     };
 
     const subtotal = parseFloat(total);
@@ -47,8 +49,9 @@ export default function CartIndex() {
         <GuestLayout auth={auth}>
             <Head title="Shopping Bag | FLUX" />
 
-            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-32 mt-10">
+            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 mt-6 md:mt-10">
                 <OrderStepper activeStep={1} />
+                {Object.values(errors).map((error, i) => <p role="alert" key={i} className="mb-4 text-sm text-red-500">{error}</p>)}
 
                 <div className="flex flex-col mb-16 border-b border-slate-100 pb-12">
                     <span className="text-pink-600 text-[10px] font-black uppercase tracking-[0.6em] mb-4">
@@ -96,10 +99,10 @@ export default function CartIndex() {
                                         />
                                     </div>
 
-                                    <div className="flex flex-col justify-between flex-grow">
-                                        <div className="flex justify-between items-start">
+                                    <div className="flex flex-col justify-between flex-grow min-w-0">
+                                        <div className="flex justify-between items-start gap-3 min-w-0">
                                             <div>
-                                                <h2 className="text-2xl font-black uppercase tracking-tight text-slate-900 leading-tight mb-1">
+                                                <h2 className="text-2xl break-words font-black uppercase tracking-tight text-slate-900 leading-tight mb-1">
                                                     {item.product.name}
                                                 </h2>
                                                 <p className="text-pink-600 font-bold">
@@ -113,6 +116,8 @@ export default function CartIndex() {
                                                 </p>
                                             </div>
                                             <button
+                                                aria-label={`Remove ${item.product.name} from bag`}
+                                                disabled={busy}
                                                 onClick={() =>
                                                     removeItem(item.id)
                                                 }
@@ -122,9 +127,11 @@ export default function CartIndex() {
                                             </button>
                                         </div>
 
-                                        <div className="flex items-center justify-between mt-12">
+                                        <div className="flex flex-wrap gap-4 items-center justify-between mt-12">
                                             <div className="flex items-center border-2 border-slate-900">
                                                 <button
+                                                    aria-label="Decrease quantity"
+                                                    disabled={busy || item.quantity <= 1}
                                                     onClick={() =>
                                                         updateQuantity(
                                                             item.id,
@@ -139,6 +146,8 @@ export default function CartIndex() {
                                                     {item.quantity}
                                                 </span>
                                                 <button
+                                                    aria-label="Increase quantity"
+                                                    disabled={busy || item.quantity >= Math.min(item.product.stock, 100)}
                                                     onClick={() =>
                                                         updateQuantity(
                                                             item.id,
@@ -171,13 +180,14 @@ export default function CartIndex() {
                                     placeholder="COUPON CODE"
                                     className="border border-slate-200 px-6 py-4 text-[10px] font-bold tracking-widest focus:border-slate-950 transition-all outline-none md:w-64"
                                 />
-                                <button className="px-8 py-4 border-2 border-slate-950 text-[10px] font-black uppercase tracking-widest hover:bg-slate-950 hover:text-white transition-all">
+                                <button type="button" onClick={() => setCouponMessage("Coupon codes are currently unavailable.")} className="px-8 py-4 border-2 border-slate-950 text-[10px] font-black uppercase tracking-widest hover:bg-slate-950 hover:text-white transition-all">
                                     Apply Coupon
                                 </button>
                             </div>
+                            {couponMessage && <p role="status" className="text-sm text-slate-500">{couponMessage}</p>}
                         </div>
 
-                        <aside className="lg:col-span-4 sticky top-32">
+                        <aside className="lg:col-span-4 lg:sticky lg:top-40 min-w-0">
                             <div className="bg-slate-950 p-8 md:p-10 text-white">
                                 <h3 className="text-[12px] font-black uppercase tracking-[0.4em] mb-10 opacity-50 border-b border-white/10 pb-4">
                                     Cart Totals
@@ -237,17 +247,17 @@ export default function CartIndex() {
                                     <span className="text-[10px] font-black uppercase tracking-widest">
                                         Total
                                     </span>
-                                    <span className="text-4xl font-black tracking-tighter">
+                                    <span className="text-3xl xl:text-4xl font-black tracking-tighter">
                                         ₱{grandTotal.toLocaleString()}
                                     </span>
                                 </div>
 
                                 <button
+                                    disabled={busy}
                                     onClick={() =>
                                         router.visit("/checkout", {
                                             data: {
                                                 shipping: shippingCost,
-                                                coupon,
                                             },
                                         })
                                     }

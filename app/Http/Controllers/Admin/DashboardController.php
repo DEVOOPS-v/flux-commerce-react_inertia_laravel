@@ -6,86 +6,96 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
-use Carbon\Carbon;
+use App\Support\RolePermissions;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(Request $request): Response
     {
-        $now = Carbon::now();
-        $thirtyDaysAgo = $now->copy()->subDays(30);
-        $sixtyDaysAgo = $now->copy()->subDays(60);
+        $validated = $request->validate(['months' => ['sometimes', 'integer', 'in:3,6,12']]);
+        $monthsCount = (int) ($validated['months'] ?? 6);
+        $now = now();
+        $currentStart = $now->copy()->subDays(30);
+        $previousStart = $now->copy()->subDays(60);
+        $currentSales = (float) Order::where('status', 'completed')->where('created_at', '>=', $currentStart)->sum('total');
+        $previousSales = (float) Order::where('status', 'completed')
+            ->where('created_at', '>=', $previousStart)->where('created_at', '<', $currentStart)->sum('total');
+        $growth = $previousSales > 0 ? round(($currentSales - $previousSales) / $previousSales * 100, 1)
+            : ($currentSales > 0 ? null : 0);
 
-        // 1. Sales Growth Logic (Compare this 30 days vs last 30 days)
-        $currentSales = Order::where('status', 'completed')
-            ->where('created_at', '>=', $thirtyDaysAgo)
-            ->sum('total');
-
-        $prevSales = Order::where('status', 'completed')
-            ->whereBetween('created_at', [$sixtyDaysAgo, $thirtyDaysAgo])
-            ->sum('total');
-
-        $diff = $currentSales - $prevSales;
-        $growth = $prevSales > 0 ? ($diff / $prevSales) * 100 : 100;
-
-        // 2. Chart Data (Last 6 Months of Sales)
-        $months = [];
-        $salesData = [];
-        for ($i = 5; $i >= 0; $i--) {
-            $month = $now->copy()->subMonths($i);
-            $months[] = $month->format('M');
-            $salesData[] = Order::where('status', 'completed')
-                ->whereMonth('created_at', $month->month)
-                ->whereYear('created_at', $month->year)
-                ->sum('total');
+        $labels = [];
+        $sales = [];
+        $firstMonth = $now->copy()->startOfMonth()->subMonths($monthsCount - 1);
+        // One query for the selected window; aggregate by calendar month in PHP
+        // so the dashboard works with SQLite, MySQL, and PostgreSQL.
+        $monthlyTotals = Order::where('status', 'completed')->where('created_at', '>=', $firstMonth)
+            ->where('created_at', '<=', $now)->get(['created_at', 'total'])
+            ->groupBy(fn ($order) => $order->created_at->format('Y-m'))
+            ->map(fn ($orders) => (float) $orders->sum('total'));
+        for ($i = 0; $i < $monthsCount; $i++) {
+            $month = $firstMonth->copy()->addMonths($i);
+            $labels[] = $month->format('M Y');
+            $sales[] = $monthlyTotals->get($month->format('Y-m'), 0);
         }
 
+        $periodOrders = Order::where('created_at', '>=', $firstMonth)->where('created_at', '<=', $now)
+            ->get(['created_at', 'status', 'subtotal'])->groupBy(fn ($order) => $order->created_at->format('Y-m'));
+        $periodCustomers = User::role(RolePermissions::CUSTOMER)->where('created_at', '>=', $firstMonth)
+            ->where('created_at', '<=', $now)->get(['created_at'])
+            ->groupBy(fn ($user) => $user->created_at->format('Y-m'));
+        $activityData = [];
+        for ($i = 0; $i < $monthsCount; $i++) {
+            $key = $firstMonth->copy()->addMonths($i)->format('Y-m');
+            $orders = $periodOrders->get($key, collect());
+            $completed = $orders->where('status', 'completed');
+            $activityData[] = [
+                'orders' => $orders->count(), 'completed' => $completed->count(),
+                'subtotal' => (float) $completed->sum('subtotal'),
+                'customers' => $periodCustomers->get($key, collect())->count(),
+            ];
+        }
+
+        $totalProducts = Product::count();
+        $availableProducts = Product::where('is_available', true)->where('stock', '>', 0)->count();
+        $customers = User::role(RolePermissions::CUSTOMER);
+
         return Inertia::render('Admin/Dashboard', [
+            'filters' => ['months' => $monthsCount],
+            'activityData' => $activityData,
+            'recentCustomers' => $request->user()->can('manage orders')
+                ? User::role(RolePermissions::CUSTOMER)->latest()->limit(5)->get(['id', 'name', 'email', 'email_verified_at']) : [],
             'growth' => [
-                'percentage' => round($growth, 1),
-                'isUp' => $growth >= 0,
-                'total_sales' => Order::where('status', 'completed')->sum('total'),
+                'percentage' => $growth, 'isUp' => $growth === null || $growth >= 0,
+                'total_sales' => (float) Order::where('status', 'completed')->sum('total'),
             ],
             'chartData' => [
-                'labels' => $months,
+                'labels' => $labels,
                 'datasets' => [[
-                    'label' => 'Monthly Revenue ($)',
-                    'data' => $salesData,
-                    'borderColor' => '#10b981', // Emerald 500
-                    'backgroundColor' => 'rgba(16, 185, 129, 0.1)',
-                    'fill' => true,
-                    'tension' => 0.4,
-                ]]
+                    'label' => 'Monthly Revenue (PHP)', 'data' => $sales,
+                    'borderColor' => '#ff2d55', 'backgroundColor' => 'rgba(255,45,85,0.1)',
+                    'fill' => true, 'tension' => 0.4,
+                ]],
             ],
             'stats' => [
-                [
-                    'name' => 'Total Orders',
-                    'value' => number_format(Order::count()),
-                    'icon' => 'ShoppingCart',
-                    'color' => 'text-blue-600',
-                    'bg' => 'bg-blue-50',
-                ],
-                [
-                    'name' => 'Total Customers',
-                    'value' => number_format(User::role('user')->count()),
-                    'icon' => 'Users',
-                    'color' => 'text-purple-600',
-                    'bg' => 'bg-purple-50',
-                ],
-                [
-                    'name' => 'Low Stock Items',
-                    'value' => Product::whereColumn('stock', '<', 'low_stock_threshold')->count(),
-                    'icon' => 'AlertTriangle',
-                    'color' => 'text-amber-600',
-                    'bg' => 'bg-amber-50',
-                ],
+                ['name' => 'Total Orders', 'value' => Order::count()],
+                ['name' => 'Total Customers', 'value' => (clone $customers)->count()],
+                ['name' => 'Low Stock Items', 'value' => Product::whereColumn('stock', '<', 'low_stock_threshold')->count()],
             ],
-            'lowStockProducts' => Product::whereColumn('stock', '<', 'low_stock_threshold')
-                ->orWhere('stock', '<=', 0)
-                ->take(5)
-                ->get(),
-            'recentOrders' => Order::with('user')->latest()->take(5)->get(),
+            'storeHealth' => [
+                'totalProducts' => $totalProducts, 'availableProducts' => $availableProducts,
+                'availability' => $totalProducts > 0 ? round($availableProducts / $totalProducts * 100) : 0,
+                'pendingOrders' => Order::where('status', 'pending')->count(),
+                'completedOrders' => Order::where('status', 'completed')->count(),
+                'verifiedCustomers' => (clone $customers)->whereNotNull('email_verified_at')->count(),
+            ],
+            'lowStockProducts' => $request->user()->can('view products') ? Product::where(function ($query) {
+                $query->whereColumn('stock', '<', 'low_stock_threshold')->orWhere('stock', '<=', 0);
+            })->orderBy('stock')->limit(5)->get(['id', 'name', 'slug', 'stock', 'low_stock_threshold']) : [],
+            'recentOrders' => $request->user()->can('manage orders')
+                ? Order::with('user:id,name,email')->latest()->limit(10)->get() : [],
         ]);
     }
 }

@@ -1,34 +1,18 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Head, router } from '@inertiajs/react';
 import GuestLayout from '@/Layouts/GuestLayout';
-import ProductCard from '@/Components/Shop/ProductCard'; 
+import ProductCard from '@/Components/Shop/ProductCard';
 import ShopSidebar from '@/Components/Shop/ShopSidebar';
-import AuthModal from '@/Components/UI/AuthModal';
 
-export default function Index({ products, filters, categories, colors, sizes, auth }) {
-    const [showLoginModal, setShowLoginModal] = useState(false);
-
-    // Unified "Add to Cart" handler
-    const handleAddToCart = (productId) => {
-        if (!auth?.user) {
-            setShowLoginModal(true);
-            return;
-        }
-
-        router.post(route('cart.store'), {
-            product_id: productId,
-            quantity: 1
-        }, { preserveScroll: true });
-    };
-
+export default function Index({ products, filters = {}, categories, colors, sizes, auth }) {
     return (
         <GuestLayout auth={auth}>
             <Head title="Catalog | FLUX" />
-            
-            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-32 mt-10">
-                
+
+            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 mt-6 md:mt-10">
+
                 {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-end mb-20 border-b border-slate-100 pb-12 gap-8">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 md:mb-20 border-b border-slate-100 pb-12 gap-8">
                     <div className="space-y-4">
                         <span className="text-pink-600 text-[10px] font-black uppercase tracking-[0.6em]" data-aos="fade-right">
                             Collection 2026
@@ -37,64 +21,67 @@ export default function Index({ products, filters, categories, colors, sizes, au
                             Flux <br /> Shop
                         </h1>
                     </div>
-                    
+
                     <div className="w-full md:w-auto">
-                        <select 
+                        <select
+                            aria-label="Sort products"
                             // Fix: Fallback to "" prevents the "Invalid value for prop value" React warning
-                            value={String(filters?.sort || "")} 
-                            onChange={(e) => router.get(route('shop.index'), { ...filters, sort: e.target.value })}
+                            value={filters.sort === "latest" ? "" : String(filters.sort || "")}
+                            onChange={(e) => router.get(route('shop.index'), { ...filters, sort: e.target.value || undefined }, { preserveState: true, preserveScroll: true })}
                             className="w-full md:w-auto border-0 border-b-2 border-slate-900 text-[11px] font-black uppercase tracking-widest focus:ring-0 cursor-pointer pb-2 bg-transparent transition-all"
                         >
                             <option value="">Newest Arrivals</option>
                             <option value="price_asc">Price: Low-High</option>
                             <option value="price_desc">Price: High-Low</option>
+                            <option value="oldest">Oldest Arrivals</option>
                         </select>
                     </div>
                 </div>
 
                 {/* Main Content */}
-                <div className="flex flex-col md:flex-row gap-16 lg:gap-24 items-start">
-                    
+                <div className="flex flex-col lg:flex-row gap-10 lg:gap-24 items-start">
+
                     {/* Sidebar */}
-                    <aside className="w-full md:w-64 shrink-0 sticky top-32 z-10 overflow-y-visible">
+                    <aside className="w-full lg:w-64 shrink-0 lg:sticky lg:top-40 z-10 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-2 lg:pb-2">
                         <ShopSidebar filters={filters} categories={categories} colors={colors} sizes={sizes} />
                     </aside>
-                    
+
                     {/* Products Grid */}
-                    <main className="flex-grow min-w-0">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-20">
+                    <section aria-label="Products" className="w-full flex-grow min-w-0">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-6 xl:gap-x-8 gap-y-12 md:gap-y-20">
                             {products?.data?.map((product, index) => (
-                                <ProductCard 
+                                <ProductCard
                                     key={product.id}
-                                    product={product} 
-                                    auth={auth}      
-                                    id={product.id}  
+                                    product={product}
+                                    auth={auth}
                                     delay={index * 50}
-                                    onBuyAction={() => handleAddToCart(product.id)}
                                 />
                             ))}
                         </div>
 
+                        {!products?.data?.length && <p role="status" className="py-20 text-center text-slate-400 uppercase tracking-widest font-bold text-sm">No products match your filters.</p>}
                         {/* Pagination */}
-                        <div className="mt-32 flex justify-start gap-3 overflow-x-auto pb-4 scrollbar-hide">
+                        <nav aria-label="Product pagination" className="mt-16 md:mt-32 flex flex-wrap justify-start gap-2 sm:gap-3 pb-4">
                             {products?.meta?.links?.map((link, i) => (
-                                <button 
-                                    key={i} 
+                                <button
+                                    type="button"
+                                    disabled={!link.url}
+                                    aria-current={link.active ? "page" : undefined}
+                                    key={i}
                                     onClick={() => link.url && router.get(link.url)}
-                                    className={`px-5 py-3 text-[10px] font-black uppercase transition-all whitespace-nowrap
-                                        ${link.active 
-                                            ? 'bg-slate-950 text-white shadow-xl scale-105' 
+                                    className={`px-3 sm:px-5 py-3 text-[10px] font-black uppercase transition-all whitespace-nowrap
+                                        disabled:opacity-40 disabled:hover:bg-transparent
+                                        ${link.active
+                                            ? 'bg-slate-950 text-white shadow-xl scale-105'
                                             : 'text-slate-400 hover:text-slate-950 hover:bg-slate-50'}`}
                                     dangerouslySetInnerHTML={{ __html: link.label }}
                                 />
                             ))}
-                        </div>
-                    </main>
+                        </nav>
+                    </section>
                 </div>
             </div>
 
-            {/* Login modal for guests */}
-            <AuthModal isOpen={showLoginModal} onClose={() => setShowLoginModal(false)} />
         </GuestLayout>
     );
 }

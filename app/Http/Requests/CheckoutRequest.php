@@ -14,13 +14,13 @@ class CheckoutRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'full_name'      => ['required', 'string', 'max:255'],
-            'phone'          => ['required', 'string', 'regex:/^([0-9\s\-\+\(\)]*)$/', 'min:10'],
-            'address'        => ['required', 'string', 'max:500'],
-            'city'           => ['required', 'string', 'max:100'],
-            'postal_code'    => ['required', 'string', 'max:10'],
+            'full_name' => ['required', 'string', 'max:255'],
+            'phone' => ['required', 'string', 'regex:/^([0-9\s\-\+\(\)]*)$/', 'min:10', 'max:30'],
+            'address' => ['required', 'string', 'max:500'],
+            'city' => ['required', 'string', 'max:100'],
+            'postal_code' => ['required', 'string', 'max:10'],
             'payment_method' => ['required', 'in:cod,bank_transfer'], // ⚠️ matches migration
-            'shipping'       => ['nullable', 'numeric', 'min:0'],
+            'shipping' => ['nullable', 'numeric', 'in:0,250'],
         ];
     }
 
@@ -28,8 +28,8 @@ class CheckoutRequest extends FormRequest
     {
         return [
             'full_name.required' => 'We need your name for the delivery record.',
-            'phone.regex'        => 'Please enter a valid phone number.',
-            'payment_method.in'  => 'Invalid payment method selected.',
+            'phone.regex' => 'Please enter a valid phone number.',
+            'payment_method.in' => 'Invalid payment method selected.',
         ];
     }
 }

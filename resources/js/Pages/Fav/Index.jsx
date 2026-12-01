@@ -7,10 +7,7 @@ export default function FavoritesIndex() {
     const { auth, favorites, recentAdded } = usePage().props;
 
     // Safety check for auth, though usually handled by middleware
-    if (!auth.user) {
-        router.visit("/login");
-        return null;
-    }
+
 
     // --- Image Logic Fix ---
     const getProductImage = (product) => {
@@ -47,7 +44,7 @@ export default function FavoritesIndex() {
         <GuestLayout auth={auth}>
             <Head title="Wishlist | FLUX" />
 
-            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-32 mt-10">
+            <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16 py-20 md:py-32 mt-6 md:mt-10">
                 {/* Header Section */}
                 <div className="flex flex-col mb-16 border-b border-slate-100 pb-12">
                     <span className="text-pink-600 text-[10px] font-black uppercase tracking-[0.6em] mb-4">
@@ -87,10 +84,10 @@ export default function FavoritesIndex() {
                                         />
                                     </div>
 
-                                    <div className="flex flex-col justify-between flex-grow py-2">
-                                        <div className="flex justify-between items-start">
+                                    <div className="flex flex-col justify-between flex-grow min-w-0 py-2">
+                                        <div className="flex justify-between items-start gap-3 min-w-0">
                                             <div>
-                                                <h2 className="text-2xl font-black uppercase tracking-tight text-slate-900 mb-1">
+                                                <h2 className="text-2xl break-words font-black uppercase tracking-tight text-slate-900 mb-1">
                                                     {item.product.name}
                                                 </h2>
                                                 <p className="text-pink-600 font-bold">
@@ -139,7 +136,7 @@ export default function FavoritesIndex() {
                         </div>
 
                         {/* Recent Added / Sidebar Info - Enhanced with Glassmorphism */}
-                        <aside className="lg:col-span-4 sticky top-32">
+                        <aside className="lg:col-span-4 lg:sticky lg:top-40 min-w-0">
                             <div className="bg-white/40 backdrop-blur-xl border border-white/20 p-8 rounded-3xl shadow-sm">
                                 <h3 className="text-[11px] font-black uppercase tracking-[0.3em] text-slate-400 mb-8 flex items-center gap-2">
                                     <Heart

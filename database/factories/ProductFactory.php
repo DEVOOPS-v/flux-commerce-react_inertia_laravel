@@ -21,7 +21,7 @@ class ProductFactory extends Factory
             'Swimwear',
             'Jackets',
             'T-Shirts & Tops',
-            'Jeans'
+            'Jeans',
         ];
 
         $prefixes = [
@@ -31,7 +31,7 @@ class ProductFactory extends Factory
             'Vapor',
             'Apex',
             'Phantom',
-            'Zenith'
+            'Zenith',
         ];
 
         $types = [
@@ -40,21 +40,21 @@ class ProductFactory extends Factory
             'Utility Vest',
             'Element Jacket',
             'Impact Tee',
-            'Grid Pants'
+            'Grid Pants',
         ];
 
         $imageKeyword = $this->faker->randomElement([
             'fashion',
             'streetwear',
             'sneakers',
-            'minimalist'
+            'minimalist',
         ]);
 
         $allSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
         // Logic fix: Generate the name string once to ensure it matches the slug
-        $productName = $this->faker->randomElement($prefixes) . ' ' .
-            $this->faker->randomElement($types) . ' v.' .
+        $productName = $this->faker->randomElement($prefixes).' '.
+            $this->faker->randomElement($types).' v.'.
             $this->faker->numberBetween(1, 9);
 
         // Required for the updated image URL signature
@@ -63,9 +63,9 @@ class ProductFactory extends Factory
         return [
             'name' => $productName,
 
-            // Slug is generated from the EXACT name variable above 
+            // Slug is generated from the EXACT name variable above
             // Unique suffix ensures no duplicate slug crashes during seeding
-            'slug' => Str::slug($productName) . '-' . $this->faker->unique()->numberBetween(1, 10000),
+            'slug' => Str::slug($productName).'-'.$this->faker->unique()->numberBetween(1, 10000),
 
             'description' => $this->faker->paragraph(),
 
@@ -73,7 +73,7 @@ class ProductFactory extends Factory
 
             'stock' => $this->faker->numberBetween(0, 100),
 
-            'category_id' => \App\Models\Category::inRandomOrder()->first()->id ?? 1,
+            'category_id' => \App\Models\Category::inRandomOrder()->value('id') ?? \App\Models\Category::create(['name' => 'General', 'slug' => 'general'])->id,
 
             // 'category' => $this->faker->randomElement($categories),
 

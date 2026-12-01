@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Product;
-use App\Models\Cart;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use App\Http\Requests\ShopRequest;
 use App\Http\Resources\ProductResource;
+use App\Models\Category;
+use App\Models\Product;
+use App\Services\CartService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,15 +20,15 @@ class ShopController extends Controller
      */
     public function index(ShopRequest $request): Response
     {
-        $query = Product::query();
+        $query = Product::with('category');
 
         // --- Filters ---
         if ($request->filled('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%');
+            $query->where('name', 'like', '%'.$request->search.'%');
         }
 
         if ($request->filled('category')) {
-            $query->where('category', $request->category);
+            $query->whereHas('category', fn ($category) => $category->where('name', $request->category));
         }
 
         if ($request->filled('size')) {
@@ -61,11 +63,8 @@ class ShopController extends Controller
         return Inertia::render('Shop/Index', [
             'products' => ProductResource::collection($products),
             'filters' => $request->validated(),
-            'categories' => ['Dresses', 'Shorts', 'Sweatshirts', 'Swimwear', 'Jackets', 'T-Shirts & Tops', 'Jeans'],
+            'categories' => Category::orderBy('name')->pluck('name'),
             'sizes' => ['XS', 'S', 'M', 'L', 'XL', 'XXL'],
-            'auth' => [
-                'user' => Auth::user() ? Auth::user()->only('id', 'name', 'email') : null,
-            ],
         ]);
     }
 
@@ -90,9 +89,6 @@ class ShopController extends Controller
                 'in_stock' => $product->stock > 0,
                 'is_available' => $product->is_available,
             ],
-            'auth' => [
-                'user' => Auth::user() ? Auth::user()->only('id', 'name', 'email') : null,
-            ],
         ]);
     }
 
@@ -104,7 +100,7 @@ class ShopController extends Controller
         $user = Auth::user();
 
         // Ensure user is authenticated
-        if (!$user) {
+        if (! $user) {
             return redirect()->route('login');
         }
 
@@ -122,7 +118,7 @@ class ShopController extends Controller
                         'slug' => $product->slug,
                         'price' => $product->price,
                         'image' => $product->image,
-                    ]
+                    ],
                 ];
             });
 
@@ -132,53 +128,7 @@ class ShopController extends Controller
         return Inertia::render('Fav/Index', [
             'favorites' => $favorites,
             'recentAdded' => $recentAdded,
-            'auth' => [
-                'user' => $user->only('id', 'name', 'email'),
-            ],
         ]);
-    }
-
-    /**
-     * Add product to cart.
-     */
-    public function addToCart(Request $request)
-    {
-        $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'quantity' => 'required|integer|min:1',
-            'size' => 'nullable|string'
-        ]);
-
-        $user = Auth::user();
-        if (!$user) {
-            return redirect()->back()->with('error', 'Please log in to add items to your bag.');
-        }
-
-        $cartItem = $user->cart()
-            ->where('product_id', $request->product_id)
-            ->where('size', $request->size)
-            ->first();
-
-        if ($cartItem) {
-            $cartItem->increment('quantity', $request->quantity);
-        } else {
-            $user->cart()->create([
-                'product_id' => $request->product_id,
-                'quantity' => $request->quantity,
-                'size' => $request->size
-            ]);
-        }
-
-        return redirect()->back()->with('success', 'Item added to your bag.');
-    }
-
-    /**
-     * Handle "Buy Now" - Adds to cart and redirects to bag.
-     */
-    public function buyNow(Request $request)
-    {
-        $this->addToCart($request);
-        return redirect()->route('cart.index');
     }
 
     /**
@@ -189,7 +139,7 @@ class ShopController extends Controller
         $request->validate(['product_id' => 'required|exists:products,id']);
 
         $user = Auth::user();
-        if (!$user) {
+        if (! $user) {
             return redirect()->back()->with('error', 'Login to save favorites.');
         }
 
@@ -206,7 +156,9 @@ class ShopController extends Controller
         $request->validate(['product_id' => 'required|exists:products,id']);
 
         $user = Auth::user();
-        if (!$user) return redirect()->back();
+        if (! $user) {
+            return redirect()->back();
+        }
 
         $user->favorites()->detach($request->product_id);
 
@@ -218,32 +170,23 @@ class ShopController extends Controller
      */
     public function mergeCart(Request $request)
     {
-        $request->validate([
-            'items' => 'required|array',
+        $validated = $request->validate([
+            'items' => 'required|array|max:100',
             'items.*.product_id' => 'required|exists:products,id',
-            'items.*.quantity' => 'required|integer|min:1',
-            'items.*.size' => 'nullable|string'
+            'items.*.quantity' => 'required|integer|min:1|max:100',
+            'items.*.size' => 'nullable|string',
         ]);
 
         $user = Auth::user();
-        if (!$user) return response()->json(['error' => 'Unauthorized'], 401);
-
-        foreach ($request->items as $item) {
-            $cartItem = $user->cart()
-                ->where('product_id', $item['product_id'])
-                ->where('size', $item['size'] ?? null)
-                ->first();
-
-            if ($cartItem) {
-                $cartItem->increment('quantity', $item['quantity']);
-            } else {
-                $user->cart()->create([
-                    'product_id' => $item['product_id'],
-                    'quantity'   => $item['quantity'],
-                    'size'       => $item['size'] ?? null
-                ]);
-            }
+        if (! $user) {
+            return response()->json(['error' => 'Unauthorized'], 401);
         }
+
+        DB::transaction(function () use ($validated, $user) {
+            foreach (collect($validated['items'])->sortBy('product_id') as $item) {
+                app(CartService::class)->add($user->id, $item['product_id'], $item['quantity']);
+            }
+        });
 
         return response()->json(['message' => 'Cart merged successfully']);
     }
@@ -255,11 +198,13 @@ class ShopController extends Controller
     {
         $request->validate([
             'product_ids' => 'required|array',
-            'product_ids.*' => 'exists:products,id'
+            'product_ids.*' => 'exists:products,id',
         ]);
 
         $user = Auth::user();
-        if (!$user) return response()->json(['error' => 'Unauthorized'], 401);
+        if (! $user) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
 
         $user->favorites()->syncWithoutDetaching($request->product_ids);
 

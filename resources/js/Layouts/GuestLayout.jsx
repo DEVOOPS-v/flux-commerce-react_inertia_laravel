@@ -7,19 +7,19 @@ import React, {
 } from "react";
 import { Link, usePage, router } from "@inertiajs/react";
 import WelcomeUserModal from "@/Components/UI/WelcomeUserModal";
-import { Search, Package, UserCircle, Heart, ShoppingBag } from "lucide-react";
+import { Search, Package, UserCircle, Heart, ShoppingBag, Menu, X } from "lucide-react";
 import axios from "axios";
 import toast, { Toaster } from "react-hot-toast";
+import AOS from "aos";
+import "aos/dist/aos.css";
+import { readGuestData } from "@/utils/guestStorage";
 
 export const CartContext = createContext();
 
 export default function GuestLayout({ children }) {
-    const page = usePage()?.props || {};
-    const url = page.url || "/";
+    const { props: page, url } = usePage();
     const flash = page.flash || {};
-    const auth = page.auth || {};
-    const user = auth.user || null;
-
+    const user = page.auth?.user || null;
     const [scrolled, setScrolled] = useState(false);
     const [intro, setIntro] = useState(true);
     const [isWelcomeModalOpen, setIsWelcomeModalOpen] = useState(false);
@@ -27,370 +27,131 @@ export default function GuestLayout({ children }) {
     const [favCount, setFavCount] = useState(0);
     const [recentOrders, setRecentOrders] = useState([]);
     const [showOrdersDropdown, setShowOrdersDropdown] = useState(false);
+    const [accountOpen, setAccountOpen] = useState(false);
+    const [mobileOpen, setMobileOpen] = useState(false);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [search, setSearch] = useState('');
     const [isMerging, setIsMerging] = useState(false);
+    const mergedUser = useRef(null);
 
-    const prevUserRef = useRef(user);
-
-    // ========== FETCH RECENT ORDERS ==========
     useEffect(() => {
-        if (user) {
-            axios
-                .get(route("orders.recent"))
-                .then((response) => setRecentOrders(response.data))
-                .catch((error) =>
-                    console.error("Failed to fetch recent orders", error),
-                );
-        } else {
-            setRecentOrders([]);
-        }
-    }, [user]);
+        const controller = new AbortController();
+        if (user?.email_verified_at) {
+            axios.get(route('orders.recent'), { signal: controller.signal })
+                .then(({ data }) => setRecentOrders(data)).catch(() => {});
+        } else setRecentOrders([]);
+        return () => controller.abort();
+    }, [user?.id, user?.email_verified_at, page.auth_cart]);
 
-    // ========== UPDATE COUNTS FROM PAGE PROPS OR STORAGE ==========
     const updateCounts = useCallback(() => {
         if (user) {
-            const authCart = page.auth_cart || [];
-            const totalCart = authCart.reduce(
-                (sum, item) => sum + (item.quantity || 0),
-                0,
-            );
-            setCartCount(totalCart);
-
-            const authFavs = page.auth_favorites || [];
-            setFavCount(authFavs.length);
+            setCartCount((page.auth_cart || []).reduce((sum, item) => sum + Number(item.quantity), 0));
+            setFavCount((page.auth_favorites || []).length);
         } else {
-            const guestCart = JSON.parse(
-                sessionStorage.getItem("guest_cart") || "{}",
-            );
-            setCartCount(
-                Object.values(guestCart).reduce((sum, qty) => sum + qty, 0),
-            );
-
-            const guestFav = JSON.parse(
-                sessionStorage.getItem("guest_fav") || "[]",
-            );
-            setFavCount(guestFav.length);
+            setCartCount(Object.values(readGuestData('guest_cart', {})).reduce((sum, qty) => sum + Number(qty), 0));
+            setFavCount(readGuestData('guest_fav', []).length);
         }
-    }, [user, page.auth_cart, page.auth_favorites]);
+    }, [user?.id, page.auth_cart, page.auth_favorites]);
 
-    // ========== MERGE GUEST DATA AFTER LOGIN ==========
-    const mergeGuestData = async () => {
-        const guestCart = JSON.parse(
-            sessionStorage.getItem("guest_cart") || "{}",
-        );
-        const guestFav = JSON.parse(
-            sessionStorage.getItem("guest_fav") || "[]",
-        );
+    useEffect(() => {
+        updateCounts();
+        window.addEventListener('storage', updateCounts);
+        return () => window.removeEventListener('storage', updateCounts);
+    }, [updateCounts]);
 
-        if (Object.keys(guestCart).length === 0 && guestFav.length === 0) {
-            return;
-        }
-
+    useEffect(() => {
+        if (!user?.email_verified_at || mergedUser.current === user.id) return;
+        mergedUser.current = user.id;
+        const cart = readGuestData('guest_cart', {});
+        const favorites = readGuestData('guest_fav', []);
+        if (!Object.keys(cart).length && !favorites.length) return;
+        let active = true;
         setIsMerging(true);
-        const toastId = toast.loading("Syncing your cart and favorites...");
-
-        try {
-            const cartItems = Object.entries(guestCart).map(
-                ([productId, quantity]) => ({
-                    product_id: productId,
-                    quantity,
-                }),
-            );
-            if (cartItems.length > 0) {
-                await axios.post(route("cart.merge"), { items: cartItems });
+        (async () => {
+            try {
+                if (Object.keys(cart).length) {
+                    await axios.post(route('cart.merge'), { items: Object.entries(cart).map(([product_id, quantity]) => ({ product_id, quantity })) });
+                    sessionStorage.removeItem('guest_cart');
+                }
+                if (favorites.length) {
+                    await axios.post(route('favorites.merge'), { product_ids: favorites });
+                    sessionStorage.removeItem('guest_fav');
+                }
+                router.reload({ only: ['auth_cart', 'auth_favorites'] });
+            } catch {
+                toast.error('Could not sync your saved items. Please check product availability.');
+            } finally {
+                if (active) setIsMerging(false);
             }
+        })();
+        return () => { active = false; };
+    }, [user?.id, user?.email_verified_at]);
 
-            if (guestFav.length > 0) {
-                await axios.post(route("favorites.merge"), {
-                    product_ids: guestFav,
-                });
-            }
+    const mutate = (method, name, data, message) => new Promise((resolve, reject) => {
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => { toast.success(message); resolve(); },
+            onError: (errors) => {
+                const message = Object.values(errors)[0] || 'Please try again.';
+                toast.error(message);
+                reject(new Error(message));
+            },
+            onCancel: () => reject(new Error('Request cancelled')),
+        };
+        if (method === 'delete') router.delete(route(name), { ...options, data });
+        else router.post(route(name), data, options);
+    });
 
-            sessionStorage.removeItem("guest_cart");
-            sessionStorage.removeItem("guest_fav");
-
-            toast.success("Your cart and favorites have been synced!", {
-                id: toastId,
-            });
-
-            router.reload({ preserveScroll: true });
-        } catch (error) {
-            console.error("Failed to merge guest data:", error);
-            toast.error("Could not sync your data. Please try again.", {
-                id: toastId,
-            });
-        } finally {
-            setIsMerging(false);
-        }
+    const addToCart = (product, quantity = 1) => {
+        if (isMerging) return Promise.reject(new Error('Please wait for your saved items to sync.'));
+        if (user) return mutate('post', 'cart.add', { product_id: product.id, quantity }, `${product.name} added to cart!`);
+        const cart = readGuestData('guest_cart', {});
+        cart[product.id] = Math.min(100, Number(cart[product.id] || 0) + quantity);
+        sessionStorage.setItem('guest_cart', JSON.stringify(cart));
+        window.dispatchEvent(new Event('storage'));
+        toast.success(`${product.name} added to cart!`);
+        return Promise.resolve();
     };
 
-    // ========== DETECT LOGIN/LOGOUT ==========
+    const addToFav = (product) => {
+        if (isMerging) return Promise.reject(new Error('Please wait for your saved items to sync.'));
+        if (user) return mutate('post', 'favorites.add', { product_id: product.id }, `${product.name} added to favorites!`);
+        const favorites = readGuestData('guest_fav', []);
+        if (!favorites.includes(product.id)) {
+            sessionStorage.setItem('guest_fav', JSON.stringify([...favorites, product.id]));
+            window.dispatchEvent(new Event('storage'));
+            toast.success(`${product.name} added to favorites!`);
+        } else toast(`${product.name} is already in your wishlist.`);
+        return Promise.resolve();
+    };
+
+    const removeFromFav = (product) => {
+        if (isMerging) return Promise.reject(new Error('Please wait for your saved items to sync.'));
+        if (user) return mutate('delete', 'favorites.remove', { product_id: product.id }, `${product.name} removed from favorites!`);
+        const favorites = readGuestData('guest_fav', []).filter(id => id !== product.id);
+        sessionStorage.setItem('guest_fav', JSON.stringify(favorites));
+        window.dispatchEvent(new Event('storage'));
+        return Promise.resolve();
+    };
+
     useEffect(() => {
-        if (prevUserRef.current === null && user !== null) {
-            mergeGuestData();
-        } else if (prevUserRef.current !== null && user === null) {
-            sessionStorage.removeItem("guest_cart");
-            sessionStorage.removeItem("guest_fav");
-            setCartCount(0);
-            setFavCount(0);
-        }
-        prevUserRef.current = user;
-    }, [user]);
-
-    // ========== ADD TO CART (NO PAGE RELOAD) ==========
-    const addToCart = useCallback(
-        (product, quantity = 1) => {
-            if (isMerging) {
-                toast("Please wait, syncing your account...");
-                return;
-            }
-
-            if (user) {
-                // Authenticated – use axios to avoid page reload
-                const prevCount = cartCount;
-                setCartCount((prev) => prev + quantity);
-
-                axios
-                    .post(route("cart.add"), {
-                        product_id: product.id,
-                        quantity,
-                    })
-                    .then(() => {
-                        toast.success(`${product.name} added to cart!`, {
-                            duration: 3000,
-                            icon: "🛒",
-                        });
-                    })
-                    .catch((error) => {
-                        setCartCount(prevCount); // rollback
-                        toast.error(
-                            error.response?.data?.message ||
-                                "Failed to add item. Please try again.",
-                        );
-                    });
-            } else {
-                // Guest – use sessionStorage (client‑side only)
-                const guestCart = JSON.parse(
-                    sessionStorage.getItem("guest_cart") || "{}",
-                );
-                guestCart[product.id] = (guestCart[product.id] || 0) + quantity;
-                sessionStorage.setItem("guest_cart", JSON.stringify(guestCart));
-
-                setCartCount(
-                    Object.values(guestCart).reduce((sum, qty) => sum + qty, 0),
-                );
-
-                toast.success(`${product.name} added to cart (Guest)!`, {
-                    duration: 3000,
-                    icon: "🛒",
-                });
-            }
-        },
-        [user, cartCount, isMerging],
-    );
-
-    // ========== ADD TO FAVORITES (RETURNS PROMISE) ==========
-    // const addToFav = useCallback(
-    //     (product) => {
-    //         if (isMerging) {
-    //             toast("Please wait, syncing your account...");
-    //             return Promise.reject(new Error("Merging"));
-    //         }
-
-    //         if (user) {
-    //             const prevCount = favCount;
-    //             setFavCount((prev) => prev + 1); // optimistic update
-
-    //             return axios
-    //                 .post(route("favorites.add"), { product_id: product.id })
-    //                 .then(() => {
-    //                     toast.success(`${product.name} added to favorites!`, {
-    //                         duration: 3000,
-    //                         icon: "❤️",
-    //                     });
-    //                 })
-    //                 .catch((error) => {
-    //                     setFavCount(prevCount); // rollback
-    //                     toast.error(
-    //                         error.response?.data?.message ||
-    //                             "Failed to add to favorites. Please try again.",
-    //                     );
-    //                     throw error; // rethrow so the caller can also roll back
-    //                 });
-    //         } else {
-    //             // Guest – return a promise for consistency
-    //             return new Promise((resolve, reject) => {
-    //                 let guestFav = JSON.parse(
-    //                     sessionStorage.getItem("guest_fav") || "[]",
-    //                 );
-    //                 if (!guestFav.includes(product.id)) {
-    //                     guestFav.push(product.id);
-    //                     sessionStorage.setItem(
-    //                         "guest_fav",
-    //                         JSON.stringify(guestFav),
-    //                     );
-    //                     setFavCount(guestFav.length);
-    //                     toast.success(
-    //                         `${product.name} added to favorites (Guest)!`,
-    //                         { duration: 3000, icon: "❤️" },
-    //                     );
-    //                     resolve();
-    //                 } else {
-    //                     toast.info(`${product.name} is already in favorites!`, {
-    //                         duration: 2000,
-    //                     });
-    //                     reject(new Error("Already favorited"));
-    //                 }
-    //             });
-    //         }
-    //     },
-    //     [user, favCount, isMerging],
-
-    // ========== ADD TO FAVORITES (REFINED FOR GUEST PERSISTENCE) ==========
-    const addToFav = useCallback(
-        (product) => {
-            if (isMerging) {
-                toast("Please wait, syncing your account...");
-                return Promise.reject(new Error("Merging"));
-            }
-
-            if (user) {
-                const prevCount = favCount;
-                setFavCount((prev) => prev + 1);
-
-                return axios
-                    .post(route("favorites.add"), { product_id: product.id })
-                    .then(() => {
-                        toast.success(`${product.name} added to favorites!`, {
-                            duration: 3000,
-                            icon: "❤️",
-                        });
-                    })
-                    .catch((error) => {
-                        setFavCount(prevCount);
-                        toast.error(
-                            error.response?.data?.message ||
-                                "Failed to add to favorites.",
-                        );
-                        throw error;
-                    });
-            } else {
-                // Guest Logic: Ensure it adds to fav and stays there
-                return new Promise((resolve) => {
-                    let guestFav = JSON.parse(
-                        sessionStorage.getItem("guest_fav") || "[]",
-                    );
-
-                    if (!guestFav.includes(product.id)) {
-                        guestFav.push(product.id);
-                        sessionStorage.setItem(
-                            "guest_fav",
-                            JSON.stringify(guestFav),
-                        );
-                        setFavCount(guestFav.length);
-                        toast.success(`${product.name} added to favorites!`, {
-                            duration: 3000,
-                            icon: "❤️",
-                        });
-                    } else {
-                        toast.info(
-                            `${product.name} is already in your wishlist.`,
-                        );
-                    }
-                    resolve();
-                });
-            }
-        },
-        [user, favCount, isMerging],
-    );
-
-    // ========== REMOVE FROM FAVORITES (RETURNS PROMISE) ==========
-    const removeFromFav = useCallback(
-        (product) => {
-            if (isMerging) {
-                toast("Please wait, syncing your account...");
-                return Promise.reject(new Error("Merging"));
-            }
-
-            if (user) {
-                const prevCount = favCount;
-                setFavCount((prev) => prev - 1); // optimistic update
-
-                return axios
-                    .delete(route("favorites.remove"), {
-                        data: { product_id: product.id },
-                    })
-                    .then(() => {
-                        toast.success(
-                            `${product.name} removed from favorites!`,
-                            {
-                                duration: 3000,
-                                icon: "❤️",
-                            },
-                        );
-                    })
-                    .catch((error) => {
-                        setFavCount(prevCount); // rollback
-                        toast.error(
-                            error.response?.data?.message ||
-                                "Failed to remove from favorites. Please try again.",
-                        );
-                        throw error;
-                    });
-            } else {
-                // Guest – return a promise
-                return new Promise((resolve, reject) => {
-                    let guestFav = JSON.parse(
-                        sessionStorage.getItem("guest_fav") || "[]",
-                    );
-                    const index = guestFav.indexOf(product.id);
-                    if (index !== -1) {
-                        guestFav.splice(index, 1);
-                        sessionStorage.setItem(
-                            "guest_fav",
-                            JSON.stringify(guestFav),
-                        );
-                        setFavCount(guestFav.length);
-                        toast.success(
-                            `${product.name} removed from favorites (Guest)!`,
-                            { duration: 3000, icon: "❤️" },
-                        );
-                        resolve();
-                    } else {
-                        toast.info(
-                            `${product.name} is not in your favorites.`,
-                            {
-                                duration: 2000,
-                            },
-                        );
-                        reject(new Error("Not in favorites"));
-                    }
-                });
-            }
-        },
-        [user, favCount, isMerging],
-    );
-
-    // ========== INITIAL EFFECTS ==========
-    useEffect(() => {
+        AOS.init({ duration: 1000, once: true, easing: 'ease-out-cubic', disable: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches });
         const timer = setTimeout(() => setIntro(false), 100);
         const handleScroll = () => setScrolled(window.scrollY > 80);
-        window.addEventListener("scroll", handleScroll);
+        handleScroll();
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => { clearTimeout(timer); window.removeEventListener('scroll', handleScroll); };
+    }, []);
 
-        if (flash?.new_user && user) setIsWelcomeModalOpen(true);
-
-        updateCounts();
-        window.addEventListener("storage", updateCounts);
-
-        return () => {
-            clearTimeout(timer);
-            window.removeEventListener("scroll", handleScroll);
-            window.removeEventListener("storage", updateCounts);
-        };
-    }, [flash, user, updateCounts]);
+    useEffect(() => { if (flash.new_user && user) setIsWelcomeModalOpen(true); }, [flash.new_user]);
+    useEffect(() => {
+        setAccountOpen(false); setMobileOpen(false); setSearchOpen(false); setShowOrdersDropdown(false);
+        AOS.refresh();
+    }, [url]);
 
     // ========== NAVIGATION ITEMS ==========
     const navItems = [
-        { name: "Home", href: "/", routeName: "welcome" },
+        { name: "Home", href: "/" },
         { name: "Shop", href: "/shop", routeName: "shop.*" },
         { name: "Cart", href: "/cart", routeName: "cart.*" },
         { name: "About", href: "/about", routeName: "about" },
@@ -406,17 +167,21 @@ export default function GuestLayout({ children }) {
     };
 
     useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (
-                showOrdersDropdown &&
-                !event.target.closest(".orders-dropdown")
-            ) {
-                setShowOrdersDropdown(false);
+        const close = event => {
+            if (event.type === 'keydown' && event.key !== 'Escape') return;
+            if (event.type === 'keydown' || !event.target.closest('.orders-dropdown')) {
+                setAccountOpen(false); setShowOrdersDropdown(false);
+            }
+            if (event.type === 'keydown') {
+                if (document.activeElement?.closest('#account-menu')) document.querySelector('[aria-controls="account-menu"]')?.focus();
+                if (document.activeElement?.closest('#mobile-navigation')) document.querySelector('[aria-controls="mobile-navigation"]')?.focus();
+                setMobileOpen(false); setSearchOpen(false);
             }
         };
-        document.addEventListener("click", handleClickOutside);
-        return () => document.removeEventListener("click", handleClickOutside);
-    }, [showOrdersDropdown]);
+        document.addEventListener('click', close);
+        document.addEventListener('keydown', close);
+        return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', close); };
+    }, []);
 
     return (
         <CartContext.Provider
@@ -441,16 +206,16 @@ export default function GuestLayout({ children }) {
                 />
 
                 <nav
-                    className={`fixed top-0 left-0 w-full z-50 transition-all duration-500 ease-in-out bg-white/90 backdrop-blur-md px-8 md:px-28 border-b border-gray-100 
+                    className={`fixed top-0 left-0 w-full z-50 transition-all duration-500 ease-in-out bg-white/90 backdrop-blur-md px-4 sm:px-8 xl:px-28 border-b border-gray-100
             ${intro ? "opacity-0 -translate-y-4" : "translate-y-0 opacity-100"}
-            ${scrolled ? "shadow-lg py-[50px]" : "py-[55px]"}`}
+            ${scrolled ? "shadow-lg py-5 lg:py-[50px]" : "py-5 lg:py-[55px]"}`}
                 >
                     <div className="flex justify-between items-center w-full">
                         <div className="text-2xl font-bold tracking-tight text-pink-600 select-none">
                             <Link href="/">FLUX</Link>
                         </div>
 
-                        <ul className="hidden md:flex space-x-10 text-gray-800 font-medium tracking-wide uppercase text-sm">
+                        <ul className="hidden lg:flex space-x-10 text-gray-800 font-medium tracking-wide uppercase text-sm">
                             {navItems.map((item) => (
                                 <li key={item.name}>
                                     <Link
@@ -467,13 +232,14 @@ export default function GuestLayout({ children }) {
                             ))}
                         </ul>
 
-                        <div className="flex items-center space-x-6 text-gray-700">
-                            <button className="hover:text-pink-600 transition duration-200">
+                        <div className="flex items-center gap-3 sm:gap-6 text-gray-700">
+                            <button type="button" aria-label="Search products" aria-expanded={searchOpen} aria-controls="store-search" onClick={() => setSearchOpen(!searchOpen)} className="hover:text-pink-600 transition duration-200">
                                 <Search className="w-5 h-5" />
                             </button>
 
                             <Link
                                 href="/favorites"
+                                aria-label={`Wishlist, ${favCount} items`}
                                 className={`relative hover:text-pink-600 transition duration-200 ${
                                     isActive("/favorites")
                                         ? "text-pink-600"
@@ -490,6 +256,7 @@ export default function GuestLayout({ children }) {
 
                             <Link
                                 href="/cart"
+                                aria-label={`Shopping bag, ${cartCount} items`}
                                 className={`relative hover:text-pink-600 transition duration-200 ${
                                     isActive("/cart", "cart.*")
                                         ? "text-pink-600"
@@ -506,20 +273,23 @@ export default function GuestLayout({ children }) {
 
                             {user ? (
                                 <div className="flex items-center space-x-5">
-                                    <div className="relative group orders-dropdown">
-                                        <button className="hover:text-pink-600 transition duration-200 flex items-center gap-1">
+                                    <div className="relative group orders-dropdown" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { setAccountOpen(false); setShowOrdersDropdown(false); } }}>
+                                        <button type="button" aria-label="Account menu" aria-expanded={accountOpen} aria-controls="account-menu" onClick={() => setAccountOpen(!accountOpen)} className="hover:text-pink-600 transition duration-200 flex items-center gap-1">
                                             <UserCircle className="w-6 h-6" />
                                         </button>
-                                        <div className="absolute right-0 mt-2 w-48 bg-white shadow-lg rounded-md opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50">
+                                        <div id="account-menu" hidden={!accountOpen} className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] max-h-[70dvh] overflow-y-auto bg-white shadow-lg rounded-md transition-opacity duration-200 z-50">
                                             <Link
-                                                href="/dashboard"
+                                                href={user.roles?.includes("admin") ? route("admin.dashboard") : route("dashboard")}
                                                 className="block px-4 py-2 text-gray-700 hover:bg-pink-50"
                                             >
                                                 Dashboard
                                             </Link>
 
+                                            <Link href={route("profile.edit")} className="block px-4 py-2 text-gray-700 hover:bg-pink-50">Profile</Link>
                                             <div className="relative">
                                                 <button
+                                                    aria-expanded={showOrdersDropdown}
+                                                    aria-controls="recent-orders"
                                                     onClick={() =>
                                                         setShowOrdersDropdown(
                                                             !showOrdersDropdown,
@@ -548,7 +318,7 @@ export default function GuestLayout({ children }) {
                                                 </button>
 
                                                 {showOrdersDropdown && (
-                                                    <div className="bg-white border border-gray-100 rounded-md shadow-sm mt-1 max-h-80 overflow-y-auto">
+                                                    <div id="recent-orders" className="bg-white border border-gray-100 rounded-md shadow-sm mt-1 max-h-80 overflow-y-auto">
                                                         {recentOrders.length ===
                                                         0 ? (
                                                             <p className="px-4 py-2 text-sm text-gray-500">
@@ -613,7 +383,7 @@ export default function GuestLayout({ children }) {
                                                                         <p className="text-xs text-gray-500 mt-1">
                                                                             Total:
                                                                             ₱
-                                                                            {order.total.toFixed(
+                                                                            {Number(order.total).toFixed(
                                                                                 2,
                                                                             )}
                                                                         </p>
@@ -639,16 +409,16 @@ export default function GuestLayout({ children }) {
                                         href={route("logout")}
                                         method="post"
                                         as="button"
-                                        className="group flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.15em] text-slate-400 hover:text-pink-600 transition-all duration-300 ease-out"
+                                        className="hidden sm:flex group items-center gap-2 text-[11px] font-black uppercase tracking-[0.15em] text-slate-400 hover:text-pink-600 transition-all duration-300 ease-out"
                                     >
                                         <span className="h-px w-4 bg-slate-200 group-hover:bg-pink-600 transition-all duration-300"></span>
                                         Sign Out
                                     </Link>
                                 </div>
                             ) : (
-                                <div className="flex items-center space-x-5">
+                                <div className="flex items-center gap-3 sm:gap-5">
                                     <Link
-                                        href={`/login?redirect=${url || "/"}`}
+                                        href={route("login", { redirect: url })}
                                         className={`text-xs font-bold uppercase tracking-widest hover:text-pink-600 transition duration-200 ${
                                             isActive("/login")
                                                 ? "text-pink-600"
@@ -658,18 +428,29 @@ export default function GuestLayout({ children }) {
                                         Log In
                                     </Link>
                                     <Link
-                                        href={`/register?redirect=${url || "/"}`}
-                                        className="bg-pink-600 text-white text-[10px] font-black px-5 py-2.5 rounded-full hover:bg-black transition duration-300 uppercase tracking-tighter shadow-md shadow-pink-100"
+                                        href={route("register", { redirect: url })}
+                                        className="hidden sm:inline-block bg-pink-600 text-white text-[10px] font-black px-3 sm:px-5 py-2.5 rounded-full hover:bg-black transition duration-300 uppercase tracking-tighter shadow-md shadow-pink-100"
                                     >
                                         Sign Up
                                     </Link>
                                 </div>
                             )}
+                            <button type="button" aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen} aria-controls="mobile-navigation" onClick={() => setMobileOpen(!mobileOpen)} className="lg:hidden p-1 hover:text-pink-600">
+                                {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                            </button>
                         </div>
                     </div>
+                    {mobileOpen && <div id="mobile-navigation" className="lg:hidden border-t border-gray-100 mt-5 pt-5 flex flex-wrap gap-x-6 gap-y-4 text-sm uppercase font-medium">
+                        {navItems.map(item => <Link key={item.name} href={item.href} className={isActive(item.href, item.routeName) ? 'text-pink-600' : 'text-gray-800 hover:text-pink-600'} aria-current={isActive(item.href, item.routeName) ? 'page' : undefined}>{item.name}</Link>)}
+                        {user && <Link href={route('logout')} method="post" as="button" className="text-gray-500">Sign Out</Link>}
+                    </div>}
+                    {searchOpen && <form id="store-search" role="search" onSubmit={event => { event.preventDefault(); router.get(route('shop.index'), { search: search.trim() }); }} className="flex gap-3 border-t border-gray-100 mt-5 pt-5">
+                        <input autoFocus aria-label="Search products" type="search" value={search} onChange={event => setSearch(event.target.value)} className="min-w-0 flex-1 border-gray-200 focus:border-pink-600 focus:ring-pink-600" placeholder="FIND YOUR FLUX..." />
+                        <button type="submit" className="bg-slate-950 text-white px-4 text-xs font-bold uppercase hover:bg-pink-600">Search</button>
+                    </form>}
                 </nav>
 
-                <main className="flex-grow pt-40 md:pt-10">{children}</main>
+                <main className="flex-grow min-w-0 pt-20 lg:pt-10">{children}</main>
                 <footer className="bg-gray-50 border-t border-gray-200 mt-16 text-gray-700 font-poppins">
                     <div className="container mx-auto px-4 sm:px-6 lg:px-24 xl:px-32 py-12 md:py-16">
                         <div className="grid grid-cols-1 gap-12 sm:grid-cols-2 md:grid-cols-5 md:gap-8 lg:gap-16 xl:gap-20">
@@ -691,7 +472,7 @@ export default function GuestLayout({ children }) {
                                 <ul className="space-y-3 text-sm">
                                     <li>
                                         <a
-                                            href="#"
+                                            href="/about"
                                             className="hover:text-pink-600 transition duration-200"
                                         >
                                             About Us
@@ -803,7 +584,7 @@ export default function GuestLayout({ children }) {
                                 <ul className="space-y-3 text-sm">
                                     <li>
                                         <a
-                                            href="#"
+                                            href={route("shop.index", { category: "T-Shirts & Tops" })}
                                             className="hover:text-pink-600 transition duration-200"
                                         >
                                             Shirts
@@ -811,7 +592,7 @@ export default function GuestLayout({ children }) {
                                     </li>
                                     <li>
                                         <a
-                                            href="#"
+                                            href={route("shop.index", { category: "Jeans" })}
                                             className="hover:text-pink-600 transition duration-200"
                                         >
                                             Jeans
@@ -819,7 +600,7 @@ export default function GuestLayout({ children }) {
                                     </li>
                                     <li>
                                         <a
-                                            href="#"
+                                            href={route("shop.index", { category: "Shoes" })}
                                             className="hover:text-pink-600 transition duration-200"
                                         >
                                             Shoes
@@ -827,7 +608,7 @@ export default function GuestLayout({ children }) {
                                     </li>
                                     <li>
                                         <a
-                                            href="#"
+                                            href={route("shop.index", { category: "Bags" })}
                                             className="hover:text-pink-600 transition duration-200"
                                         >
                                             Bags
@@ -839,7 +620,7 @@ export default function GuestLayout({ children }) {
                     </div>
 
                     <div className="border-t border-gray-200 py-4 bg-gray-100/50">
-                        <div className="container mx-auto px-4 sm:px-6 lg:px-24 xl:px-32 flex justify-between items-center text-sm text-gray-600">
+                        <div className="container mx-auto px-4 sm:px-6 lg:px-24 xl:px-32 flex flex-col sm:flex-row gap-3 justify-between items-center text-center text-sm text-gray-600">
                             <p>&copy; {new Date().getFullYear()} FLUX</p>
                             <div className="space-x-4">
                                 <a

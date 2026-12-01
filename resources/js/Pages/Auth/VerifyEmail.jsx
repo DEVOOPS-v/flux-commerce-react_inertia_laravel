@@ -15,6 +15,7 @@ export default function VerifyEmail({ status }) {
         <GuestLayout>
             <Head title="Email Verification" />
 
+            <div className="mx-auto max-w-xl px-6 py-20 md:py-32 mt-6 md:mt-10">
             <div className="mb-4 text-sm text-gray-600">
                 Thanks for signing up! Before getting started, could you verify
                 your email address by clicking on the link we just emailed to
@@ -45,6 +46,7 @@ export default function VerifyEmail({ status }) {
                     </Link>
                 </div>
             </form>
+            </div>
         </GuestLayout>
     );
 }

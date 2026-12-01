@@ -22,14 +22,14 @@ export default function OrderCard({ order, delay }) {
 
     // 2. Safe Currency Formatter (Prevents NaN)
     const formattedTotal = React.useMemo(() => {
-        const amount = parseFloat(order?.total_amount);
+        const amount = parseFloat(order?.total);
         return isNaN(amount)
             ? "0.00"
             : amount.toLocaleString("en-PH", {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
               });
-    }, [order?.total_amount]);
+    }, [order?.total]);
 
     // 3. Safe Date Formatter
     const formattedDate = React.useMemo(() => {

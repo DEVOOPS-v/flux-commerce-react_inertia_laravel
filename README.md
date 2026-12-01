@@ -1,3 +1,13 @@
+# FLUX Commerce
+
+Laravel + React/Inertia e-commerce with SQLite and a shadcn admin dashboard.
+
+**Render deployment:** follow [the complete SQLite deployment guide](docs/render-deployment.md).
+The repository includes a production Dockerfile, persistent-storage Render Blueprint,
+local Docker Compose setup, safe admin bootstrap and SQLite backup commands.
+Render persistence requires a paid service and disk; no deployment has been created
+by adding these files.
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

@@ -1,0 +1,23 @@
+services:
+  app:
+    build: .
+    image: flux-commerce:local
+    ports:
+      - "8080:10000"
+    env_file: .env.docker
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8080
+      PORT: "10000"
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /var/data/database.sqlite
+      PUBLIC_STORAGE_PATH: /var/data/uploads
+      SESSION_SECURE_COOKIE: "false"
+      TRUST_PROXIES: "false"
+      MAIL_MAILER: log
+    volumes:
+      - flux-data:/var/data
+    restart: unless-stopped
+volumes:
+  flux-data:

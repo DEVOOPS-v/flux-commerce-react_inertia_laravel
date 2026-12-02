@@ -2,7 +2,8 @@
 
 This is the default deployment configuration in render.yaml. Docker serves both
 Laravel and React/Inertia. PostgreSQL lives in Neon; Render has no persistent disk.
-Local development and compose.yaml continue to use SQLite.
+Local development defaults to SQLite; compose.yaml uses SQLite. The Neon CLI
+setup below switches your private local .env to PostgreSQL.
 
 The old paid SQLite option remains in deploy/render-sqlite.yaml and
 [its guide](render-sqlite-deployment.md). Do not delete an existing SQLite disk
@@ -11,14 +12,13 @@ starts a new database; this setup does not automatically copy SQLite users/order
 
 ## 1. Create the Neon database
 
-1. Create a Neon Free account and project at https://neon.com/.
-2. Choose a region near the Render service (the Blueprint uses Singapore).
-3. Open **Connect**, choose your database and role, and turn **Connection pooling
-   off** for the simplest initial setup.
-4. Copy the PostgreSQL connection URL. Keep `sslmode=require` in its query string.
-   Neon URLs normally start with `postgresql://`.
-5. Save the URL only in Render's **DB_URL secret**. Do not paste real credentials
-   into Git, screenshots, issues, or chat.
+1. Create a Neon account and project at https://neon.com/, or use the existing
+   project linked by the CLI below. Choose a region near the Render service.
+2. Open **Connect**, choose the branch, database and role, and turn **Connection
+   pooling on**. Store that URL in Render's **DATABASE_URL secret**.
+3. Turn pooling off and save the direct URL as **DATABASE_URL_UNPOOLED**.
+4. Keep `sslmode=require` in both URLs. Do not paste real credentials into Git,
+   screenshots, issues, or chat.
 
 Example structure, not working credentials:
 
@@ -26,15 +26,80 @@ Example structure, not working credentials:
 postgresql://USER:PASSWORD@YOUR-ENDPOINT.neon.tech/neondb?sslmode=require
 ```
 
-The Docker image includes pdo_pgsql and a modern libpq. DB_URL already supplies the
-host, username, password, port and database name. Remove old DB_HOST, DB_DATABASE,
-DB_USERNAME, DB_PASSWORD and DB_URL values copied from a different deployment.
-Retain DB_CONNECTION=pgsql and DB_SSLMODE=require from the Blueprint.
+The Docker image includes pdo_pgsql. The URLs supply the host, username, password,
+port and database name. Keep DB_CONNECTION=pgsql and DB_SSLMODE=require from the
+Blueprint. Remove old SQLite settings and stale DB_URL / DB_MIGRATION_URL values.
+Existing deployments may keep DB_URL (application) and DB_MIGRATION_URL (direct)
+instead: these explicit overrides take precedence over Neon's native names.
 
-For higher concurrency, use the pooled URL as DB_URL and add the **direct URL** as
-DB_MIGRATION_URL. The startup script uses DB_MIGRATION_URL only for migrations;
-normal application requests use DB_URL. Do not run migrations through transaction
-pooling. A single small service can start with the direct connection for both.
+Normal requests use the pooled connection; startup migrations use the direct
+connection. PDO uses unnamed parameter-bound execution for pooling compatibility
+across supported PHP/libpq versions, including PHP 8.3 in the Render image.
+
+## Connect this checkout using the Neon CLI
+
+The repository includes `neon.ts` for PostgreSQL only. Laravel keeps its existing
+Eloquent models, PDO PostgreSQL driver, authentication, and role permissions.
+Database credentials stay on the PHP server; React does not connect to Postgres.
+
+```sh
+npm install -g neon@latest
+neon login
+neon init -y --org-id org-square-block-07079512 --project-id green-forest-11778574 --branch production --services postgres
+neon config plan
+neon deploy
+```
+
+If an agent installer reports an unsupported Node version, use the Node version
+it requires. When the Neon agent skills are already installed, rerun the same
+`neon init` command with `--no-agent-setup` to finish linking without reinstalling
+agent tooling. Do not create another project to work around a login failure.
+
+Finish login in the browser on the same computer. Back up an existing `.env`
+before pulling cloud settings. Review the plan before deploying to an existing
+branch. The CLI writes the pooled `DATABASE_URL` and direct
+`DATABASE_URL_UNPOOLED` into `.env` when it exists (otherwise `.env.local`).
+Laravel reads `.env`; if the CLI creates `.env.local`, copy the two private
+variables into your Laravel `.env`. Set `DB_CONNECTION=pgsql` and
+`DB_SSLMODE=require`. Remove stale `DB_URL` / `DB_MIGRATION_URL` overrides, or
+update them to the same branch: those explicit overrides take precedence.
+
+Use a temporary Neon branch to validate new migrations before production. With
+the desired branch URLs in your environment, initialize the schema and verify:
+
+```sh
+php artisan migrate --database=pgsql_direct --force
+php artisan migrate:status --database=pgsql_direct
+npm run build
+php artisan serve
+```
+
+On Windows XAMPP, enable `extension=pdo_pgsql` in the active php.ini first. For
+one-off CLI commands, `php -d extension=pdo_pgsql artisan ...` also enables it.
+The Render Docker image already includes the driver. Use the direct connection
+for migrations and admin commands; normal web requests use the pooled URL.
+Do not use `migrate:fresh` on hosted data. Switching providers does not import
+your local SQLite accounts, passwords, orders, or uploaded files.
+
+The CLI configures Neon services; it does not deploy the PHP application to
+Render. Configure the Render service separately. You can keep the existing
+`DB_URL` / `DB_MIGRATION_URL` secret names, or use Neon's native `DATABASE_URL` /
+`DATABASE_URL_UNPOOLED` names. If using the native names, remove the corresponding
+`DB_URL` / `DB_MIGRATION_URL` entries from the service so stale overrides cannot
+win. Keep all four values private; `.env`, `.env.local`, and `.neon` are ignored.
+
+The optional PostgreSQL regression test uses an already migrated, disposable Neon
+branch. It rolls back its own fixture data and does not reset the schema:
+
+```powershell
+$env:NEON_TEST_DATABASE_URL = '<pooled URL of your migrated test branch>'
+php vendor/bin/phpunit tests/Feature/NeonPostgresTest.php
+Remove-Item Env:NEON_TEST_DATABASE_URL
+```
+
+Without that explicit variable, the integration test is skipped and the regular
+suite uses SQLite in memory. The live test covers pooled transactions, roles,
+boolean and JSON fields, stock, checkout totals, and clearing the cart.
 
 ## 2. Configure email over HTTPS
 
@@ -63,7 +128,8 @@ checks only and does not deliver email.
 | Secret | What to provide |
 | --- | --- |
 | APP_KEY | Full output of `php artisan key:generate --show` |
-| DB_URL | Neon direct connection URL, including sslmode=require |
+| DATABASE_URL | Neon pooled connection URL, including sslmode=require |
+| DATABASE_URL_UNPOOLED | Direct URL for the same Neon branch/database |
 | ADMIN_EMAIL | Your chosen initial administrator email |
 | ADMIN_PASSWORD | A unique password of at least 12 characters |
 | RESEND_API_KEY | Your email provider API key |
@@ -153,6 +219,7 @@ or a supported pg_dump/pg_restore workflow for PostgreSQL. Test your restore pla
 - Email timeouts: use MAIL_MAILER=resend and a valid API key, not SMTP port 587.
 
 Sources: [Neon Laravel guide](https://neon.com/docs/guides/laravel),
+[PHP PostgreSQL PDO options](https://www.php.net/manual/en/class.pdo-pgsql.php),
 [Neon pricing and quotas](https://neon.com/pricing),
 [Render Free limits](https://render.com/docs/free),
 [Render Docker](https://render.com/docs/docker).

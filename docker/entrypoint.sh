@@ -22,7 +22,9 @@ case "${DB_CONNECTION:-sqlite}" in
         chmod 660 "$DB_DATABASE"
         ;;
     pgsql)
-        : "${DB_URL:?Set DB_URL to your Neon PostgreSQL connection string.}"
+        export DB_URL="${DB_URL:-${DATABASE_URL:-}}"
+        export DB_MIGRATION_URL="${DB_MIGRATION_URL:-${DATABASE_URL_UNPOOLED:-}}"
+        : "${DB_URL:?Set DB_URL or DATABASE_URL to your Neon PostgreSQL connection string.}"
         ;;
     *) echo 'Supported database drivers: sqlite and pgsql.' >&2; exit 1;;
 esac

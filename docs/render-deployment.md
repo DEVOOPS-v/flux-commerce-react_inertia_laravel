@@ -223,3 +223,23 @@ Sources: [Neon Laravel guide](https://neon.com/docs/guides/laravel),
 [Neon pricing and quotas](https://neon.com/pricing),
 [Render Free limits](https://render.com/docs/free),
 [Render Docker](https://render.com/docs/docker).
+
+## Registration fails with 127.0.0.1:1025
+
+That address is a development SMTP server, not a mail service on Render. In the
+Render web service's **Environment** tab, set `APP_ENV=production`,
+`APP_DEBUG=false`, `MAIL_MAILER=resend`, `RESEND_API_KEY` to your private provider
+key, and `MAIL_FROM_ADDRESS` to a sender verified by Resend. Keep
+`MAIL_FROM_NAME=FLUX`. Remove obsolete `MAIL_URL`, `MAIL_HOST`, `MAIL_PORT`,
+`MAIL_USERNAME`, and `MAIL_PASSWORD` SMTP settings, then save and redeploy.
+The entrypoint clears and rebuilds Laravel's cached configuration automatically.
+Changing render.yaml alone does not update a manually created service's settings.
+
+If registration previously failed after account creation, the account already
+exists: sign in, then open `/verify-email` and resend after configuring delivery.
+The application now keeps users signed in and unverified during a transport
+outage, displays a retry message, and continues to protect verified-only routes.
+It does not substitute log-only delivery or mark accounts verified. Logs and
+stack traces are disabled on production error pages; server-side errors remain
+available in Render logs. Actual email delivery requires a working provider key
+and authorized sender and must be verified after redeployment.

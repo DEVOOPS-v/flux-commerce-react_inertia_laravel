@@ -23,6 +23,13 @@ export default function VerifyEmail({ status }) {
                 another.
             </div>
 
+            {status === 'verification-link-failed' && (
+                <div role="alert" className="mb-4 text-sm font-medium text-red-600">
+                    Your account is saved, but we could not send the verification email.
+                    Please try again later. Verification is still required to shop.
+                </div>
+            )}
+
             {status === 'verification-link-sent' && (
                 <div className="mb-4 text-sm font-medium text-green-600">
                     A new verification link has been sent to the email address

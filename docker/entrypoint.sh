@@ -5,6 +5,10 @@ cd /var/www/html
 if [ "$#" -gt 0 ] && [ "$1" != "apache2-foreground" ]; then
     exec "$@"
 fi
+# Never expose exception details on Render or in production.
+if [ "${RENDER:-}" = true ] || [ "${APP_ENV:-production}" = production ]; then
+    export APP_DEBUG=false
+fi
 : "${APP_KEY:?Set a stable Laravel APP_KEY in the service environment.}"
 php -r '$key = getenv("APP_KEY"); if (!str_starts_with($key, "base64:") || strlen(base64_decode(substr($key, 7), true) ?: "") !== 32) { fwrite(STDERR, "APP_KEY must be a valid Laravel base64 key.\n"); exit(1); }'
 export APP_URL="${APP_URL:-${RENDER_EXTERNAL_URL:-http://localhost:8080}}"

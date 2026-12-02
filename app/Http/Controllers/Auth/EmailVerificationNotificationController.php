@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class EmailVerificationNotificationController extends Controller
@@ -16,6 +18,18 @@ class EmailVerificationNotificationController extends Controller
     {
         if ($request->user()->hasVerifiedEmail()) {
             return redirect()->intended(route('dashboard', absolute: false));
+        }
+
+        $key = 'verification-resend:'.$request->user()->id;
+        if (RateLimiter::tooManyAttempts($key, 1)) {
+            throw ValidationException::withMessages([
+                'email' => 'Please wait '.RateLimiter::availableIn($key).' seconds before requesting another email.',
+            ]);
+        }
+        RateLimiter::hit($key, 60);
+
+        if (config('mail.default') === 'resend' && ! filled(config('services.resend.key'))) {
+            return back()->with('status', 'verification-link-failed');
         }
 
         try {

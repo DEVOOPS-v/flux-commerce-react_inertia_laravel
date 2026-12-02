@@ -101,20 +101,55 @@ Without that explicit variable, the integration test is skipped and the regular
 suite uses SQLite in memory. The live test covers pooled transactions, roles,
 boolean and JSON fields, stock, checkout totals, and clearing the cart.
 
-## 2. Configure email over HTTPS
+## 2. Configure Brevo email over HTTPS
 
-Render Free blocks standard SMTP ports (25, 465, 587). This Blueprint uses Laravel's
-Resend API transport, not SMTP.
+Render Free blocks standard SMTP ports (25, 465, 587). The default Blueprint
+uses the Brevo HTTPS API through Symfony's official mailer bridge. Resend remains
+supported for existing deployments that select MAIL_MAILER=resend.
 
-1. Create a Resend account and verify a sender domain/address permitted by it.
-2. Generate an API key and store it as **RESEND_API_KEY** in Render.
-3. Set **MAIL_FROM_ADDRESS** to the verified sender address.
+1. Create a free Brevo account at https://www.brevo.com/.
+2. In **Settings > Senders, Domains & IPs > Senders**, add a sender with the
+   name FLUX and an email address you control. Complete its email verification.
+3. In **Settings > SMTP & API > API Keys & MCP**, generate an API key named
+   Flux Render. Use a normal API key with Transactional email Read/write access,
+   rather than an SMTP key or MCP key. Copy it privately into Render.
+4. In your Render web service's **Environment** tab, configure:
 
-Verification and password reset emails need a valid key and authorized sender.
-Provider test senders may deliver only to your own account address. Follow the
-provider's sender/domain requirements before expecting public signups to work.
-Do not change MAIL_MAILER to smtp on Render Free. MAIL_MAILER=log is for local
-checks only and does not deliver email.
+```text
+APP_ENV=production
+APP_DEBUG=false
+MAIL_MAILER=brevo
+BREVO_API_KEY=YOUR_PRIVATE_BREVO_API_KEY
+MAIL_FROM_ADDRESS=YOUR_VERIFIED_SENDER_EMAIL
+MAIL_FROM_NAME=FLUX
+QUEUE_CONNECTION=sync
+SESSION_SECURE_COOKIE=true
+```
+
+Replace the two placeholders. Keep APP_KEY and the database URLs unchanged.
+Remove old SMTP settings (MAIL_URL, MAIL_HOST, MAIL_PORT, MAIL_USERNAME,
+MAIL_PASSWORD, MAIL_ENCRYPTION). Save and redeploy the latest commit.
+Existing manually configured Render services need these environment changes;
+updating render.yaml does not automatically change their settings.
+
+Brevo has a free tier with 300 daily emails. Its documented temporary fallback
+rewrites unauthenticated sender domains (including Gmail) to a brevosend.com
+address. Authenticating a domain you control remains the recommended setup.
+Do not use noreply@flux.com unless you control that address/domain.
+Account/sender approval and provider rules still apply.
+
+To verify delivery, sign in as an unverified customer, open /verify-email, click
+Resend Verification Email, inspect Brevo's transactional logs, then open the
+received link in the browser where that customer is signed in. Check spam too.
+An accepted API request does not guarantee inbox delivery. API failures are
+reported on the verification page and logged server-side. The mailer also serves
+password resets and order notifications; no separate SMTP worker is required
+with QUEUE_CONNECTION=sync. MAIL_MAILER=log is for local development and cannot
+deliver email. Never commit the API key.
+
+Sources: [Brevo API keys](https://help.brevo.com/hc/en-us/articles/40159485019794-Create-and-manage-your-API-keys),
+[Brevo sender setup](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email),
+[Brevo domain fallback](https://help.brevo.com/hc/en-us/articles/16045394674066-Troubleshooting-Domain-authentication).
 
 ## 3. Deploy using the repository Blueprint
 
@@ -132,7 +167,7 @@ checks only and does not deliver email.
 | DATABASE_URL_UNPOOLED | Direct URL for the same Neon branch/database |
 | ADMIN_EMAIL | Your chosen initial administrator email |
 | ADMIN_PASSWORD | A unique password of at least 12 characters |
-| RESEND_API_KEY | Your email provider API key |
+| BREVO_API_KEY | Your private Brevo transactional email API key |
 | MAIL_FROM_ADDRESS | Your verified sender email |
 
 Keep the production APP_KEY unchanged across redeployments. The key-generation
@@ -216,7 +251,7 @@ or a supported pg_dump/pg_restore workflow for PostgreSQL. Test your restore pla
 - Missing uploads: enable the S3-compatible disk described above. Neon DB alone
   does not make the Render filesystem persistent.
 - 403 after login: check verified email, admin role and per-action permissions.
-- Email timeouts: use MAIL_MAILER=resend and a valid API key, not SMTP port 587.
+- Email timeouts: use MAIL_MAILER=brevo and a valid API key, not SMTP port 587.
 
 Sources: [Neon Laravel guide](https://neon.com/docs/guides/laravel),
 [PHP PostgreSQL PDO options](https://www.php.net/manual/en/class.pdo-pgsql.php),
@@ -228,8 +263,8 @@ Sources: [Neon Laravel guide](https://neon.com/docs/guides/laravel),
 
 That address is a development SMTP server, not a mail service on Render. In the
 Render web service's **Environment** tab, set `APP_ENV=production`,
-`APP_DEBUG=false`, `MAIL_MAILER=resend`, `RESEND_API_KEY` to your private provider
-key, and `MAIL_FROM_ADDRESS` to a sender verified by Resend. Keep
+`APP_DEBUG=false`, `MAIL_MAILER=brevo`, `BREVO_API_KEY` to your private provider
+key, and `MAIL_FROM_ADDRESS` to a sender verified by Brevo. Keep
 `MAIL_FROM_NAME=FLUX`. Remove obsolete `MAIL_URL`, `MAIL_HOST`, `MAIL_PORT`,
 `MAIL_USERNAME`, and `MAIL_PASSWORD` SMTP settings, then save and redeploy.
 The entrypoint clears and rebuilds Laravel's cached configuration automatically.

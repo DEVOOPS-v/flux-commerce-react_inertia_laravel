@@ -18,6 +18,8 @@
         "league/flysystem-aws-s3-v3": "~3.0",
         "resend/resend-php": "^1.19",
         "spatie/laravel-permission": "^6.24",
+        "symfony/brevo-mailer": "~7.4.0",
+        "symfony/http-client": "~7.4.0",
         "tightenco/ziggy": "^2.0"
     },
     "require-dev": {
